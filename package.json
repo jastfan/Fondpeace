@@ -1,8 +1,8 @@
 {
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
-  "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.2.0",
+  "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
+  "version": "0.3.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "engines": {

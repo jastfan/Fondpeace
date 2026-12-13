@@ -876,7 +876,11 @@ def call_llm(prompt, system, *, provider="auto", tier="fast", prefer_model=None,
                 cd = 90 if code == 429 else 45
                 with _LOCK:
                     PSTATE["cooldown"][(pid, k, m)] = time.time() + cd
-                errors_seen.append(f"{pid}/{m}: {code or 'net'} {str(err)[:140]}")
-                print(f"   ✗ [{pid}] {m}: {code} {str(err)[:90]}")
+                err_txt = str(err)
+                if spec["kind"] in ("local_openai", "ollama") and ("10061" in err_txt or "refused" in err_txt.lower() or "timed out" in err_txt.lower()):
+                    host_disp = _local_host(pid, env)
+                    err_txt = f"{spec['name']} server not reachable at {host_disp} (start server with a loaded model)."
+                errors_seen.append(f"{pid}/{m}: {code or 'network'} {err_txt[:160]}")
+                print(f"   ✗ [{pid}] {m}: {code} {err_txt[:90]}")
     _set_last_error(errors_seen[-1] if errors_seen else "No reachable provider succeeded")
     return None

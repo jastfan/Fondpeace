@@ -245,11 +245,11 @@ export class VscodeToolHost implements vscode.Disposable {
     if (sorted.length > 300) {
       rows.push("... (truncated at 300 files; pass 'dir' to narrow)");
     }
-    return rows.join("\n") || "(khali folder)";
+    return rows.join("\n") || "(empty workspace folder)";
   }
 
   private async toolSearch(text: string, isRegex: boolean, subPath: string): Promise<string> {
-    if (!text.trim()) return "ERROR: 'search' ke liye 'text' chahiye";
+    if (!text.trim()) return "ERROR: 'search' requires a non-empty 'text' query.";
     const { rel: baseRel, uri: targetUri } = this.resolveSafeUri(subPath);
 
     let rx: RegExp | null = null;
@@ -257,7 +257,7 @@ export class VscodeToolHost implements vscode.Disposable {
       try {
         rx = new RegExp(text, "i");
       } catch (e) {
-        return `ERROR: invalid regex: ${e instanceof Error ? e.message : String(e)}`;
+        return `ERROR: Invalid regex: ${e instanceof Error ? e.message : String(e)}`;
       }
     }
 
@@ -302,13 +302,13 @@ export class VscodeToolHost implements vscode.Disposable {
         // Ignore unreadable binary files
       }
     }
-    return hits.join("\n") || "kuch nahi mila";
+    return hits.join("\n") || "No matches found.";
   }
 
   private async toolOutline(filePath: string): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(filePath);
     if (!(await this.exists(uri))) {
-      return `ERROR: file not found: ${rel}`;
+      return `ERROR: File not found: ${rel}`;
     }
 
     try {
@@ -335,14 +335,14 @@ export class VscodeToolHost implements vscode.Disposable {
         regexHits.push(`L${i + 1}: ${lines[i].trim().slice(0, 100)}`);
       }
     }
-    return regexHits.slice(0, 100).join("\n") || `(${rel}: ${lines.length} lines, koi top-level symbols nahi mile)`;
+    return regexHits.slice(0, 100).join("\n") || `(${rel}: ${lines.length} lines, no top-level symbols found)`;
   }
 
   private async toolReadRaw(filePath: string, allowMissing: boolean): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(filePath);
     if (!(await this.exists(uri))) {
       if (allowMissing) return "__HELLOGEMINI_FILE_NOT_FOUND__";
-      return `ERROR: file nahi mili: ${rel}`;
+      return `ERROR: File not found: ${rel}`;
     }
     return this.readUtf8(uri);
   }
@@ -350,7 +350,7 @@ export class VscodeToolHost implements vscode.Disposable {
   private async toolRead(filePath: string, startArg?: number, endArg?: number, maxLines = 250): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(filePath);
     if (!(await this.exists(uri))) {
-      return `ERROR: file nahi mili: ${rel}`;
+      return `ERROR: File not found: ${rel}`;
     }
     const raw = (await this.readUtf8(uri)).replace(/\r\n/g, "\n");
     const allLines = raw === "" ? [] : raw.split("\n");
@@ -367,7 +367,7 @@ export class VscodeToolHost implements vscode.Disposable {
     }
     let hdr = `[${rel}: lines ${start}-${end} of ${total}]`;
     if (end < total) {
-      hdr += ` (aur padhne ke liye start=${end + 1} pass karo)`;
+      hdr += ` (pass start=${end + 1} to read next chunk)`;
     }
     return hdr + "\n" + (sliceLines.length > 0 ? sliceLines.join("\n") : "(empty file)");
   }
@@ -414,18 +414,18 @@ export class VscodeToolHost implements vscode.Disposable {
     });
 
     if (decision === "applied") {
-      return `likh diya (${rel}: +${add} -${rem}, applied via VS Code WorkspaceEdit)`;
+      return `Applied edit to ${rel} (+${add} -${rem}) via VS Code WorkspaceEdit.`;
     }
     if (lastApplyErr) {
       return `ERROR: ${lastApplyErr}`;
     }
-    return "user ne mana kiya";
+    return `Cancelled: user rejected the edit to ${rel}.`;
   }
 
   private async toolDelete(callId: string, relArg: string): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(relArg);
     if (!(await this.exists(uri))) {
-      return `ERROR: file nahi mili: ${rel}`;
+      return `ERROR: File not found: ${rel}`;
     }
     const card: ApprovalCardPayload = {
       id: callId,
@@ -439,17 +439,29 @@ export class VscodeToolHost implements vscode.Disposable {
 
     const approved = await this.waitForCardDecision(callId);
     if (!approved) {
-      this.updateCard({ ...card, status: "rejected" });
-      return "user ne mana kiya";
+      this.updateCard({ ...card, status: "rejected", output: `Rejected deleting ${rel}` });
+      return `Cancelled: user declined deleting ${rel}.`;
     }
 
-    await vscode.workspace.fs.delete(uri, { useTrash: true });
-    this.updateCard({ ...card, status: "done", output: "Moved to Recycle Bin via VS Code FS" });
-    return `delete kar di (${rel} via VS Code FS)`;
+    let deleteMethod = "Recycle Bin";
+    try {
+      await vscode.workspace.fs.delete(uri, { useTrash: true });
+    } catch {
+      try {
+        await vscode.workspace.fs.delete(uri, { useTrash: false });
+        deleteMethod = "permanent delete (trash unavailable)";
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.updateCard({ ...card, status: "error", output: msg });
+        return `ERROR: Failed to delete ${rel}: ${msg}`;
+      }
+    }
+    this.updateCard({ ...card, status: "done", output: `Deleted ${rel} (${deleteMethod}) via VS Code FS` });
+    return `Deleted ${rel} (${deleteMethod}) via VS Code FS.`;
   }
 
   private async toolRunTerminal(callId: string, command: string, risky: boolean): Promise<string> {
-    if (!command.trim()) return "ERROR: 'run' ke liye 'command' chahiye";
+    if (!command.trim()) return "ERROR: 'run' requires 'command'.";
     const rootFs = path.resolve(this.getWorkspaceRoot());
     const card: ApprovalCardPayload = {
       id: callId,
@@ -464,8 +476,8 @@ export class VscodeToolHost implements vscode.Disposable {
 
     const approved = await this.waitForCardDecision(callId);
     if (!approved) {
-      this.updateCard({ ...card, status: "rejected" });
-      return "user ne mana kiya";
+      this.updateCard({ ...card, status: "rejected", output: "Cancelled by user" });
+      return `Cancelled: user declined running command: ${command}`;
     }
 
     this.updateCard({ ...card, status: "running" });

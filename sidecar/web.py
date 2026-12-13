@@ -32,7 +32,7 @@ class WebHooks(agent.AgentHooks):
         if not self.rt.vscode_tools:
             return None
         if self.rt.stop_event.is_set():
-            return "user cancelled / task stopped"
+            return "Cancelled: task stopped by user."
         cid = uuid.uuid4().hex[:12]
         ev = threading.Event()
         entry = {"id": cid, "kind": kind, "args": args or {}, "event": ev, "ok": False, "result": None, "error": None}
@@ -45,10 +45,10 @@ class WebHooks(agent.AgentHooks):
         with self.rt.lock:
             self.rt.pending_tools.pop(cid, None)
             if self.rt.stop_event.is_set():
-                return "user ne mana kiya"
+                return "Cancelled: task stopped by user."
             if entry["ok"]:
                 return entry["result"]
-            return entry["error"] or "ERROR: VS Code tool failed"
+            return entry["error"] or "ERROR: VS Code tool failed without details."
 
     def emit(self, event, data=None):
         if event == "task_finished":
@@ -235,7 +235,7 @@ class WebRuntime:
                         entry["event"].set()
                     for cid, t_entry in list(self.pending_tools.items()):
                         t_entry["ok"] = False
-                        t_entry["error"] = "ERROR: task finished/stopped"
+                        t_entry["error"] = "Cancelled: task stopped."
                         t_entry["event"].set()
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -272,7 +272,7 @@ class WebRuntime:
                 entry["event"].set()
             for t_entry in self.pending_tools.values():
                 t_entry["ok"] = False
-                t_entry["error"] = "user ne mana kiya"
+                t_entry["error"] = "Cancelled: task stopped by user."
                 t_entry["event"].set()
         self.broadcast("info", {"message": "Stop signal bhej diya gaya hai..."})
 
@@ -633,6 +633,20 @@ def make_handler(rt):
                         return
                     rt.history.clear()
                 self._send_json(200, {"ok": True})
+                return
+
+            if path == "/api/history/restore":
+                with rt.lock:
+                    if rt.running:
+                        self._send_json(409, {"error": "cannot restore history while task is running"})
+                        return
+                    items = body.get("history")
+                    if not isinstance(items, list):
+                        self._send_json(400, {"error": "history list required"})
+                        return
+                    clean_hist = [str(x)[:16000] for x in items if isinstance(x, str) and x.strip()][-60:]
+                    rt.history[:] = clean_hist
+                self._send_json(200, {"ok": True, "history_turns": len(rt.history)})
                 return
 
             if path == "/api/settings":

@@ -45,17 +45,42 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     overflow: hidden;
   }
   .header {
-    padding: 8px 10px;
+    padding: 7px 9px;
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     background: var(--bg);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    min-width: 0;
+  }
+  .header-btns {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .header-btns button {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  .select-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+  }
+  .select-row select {
+    flex: 1 1 128px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .status-pill {
     display: inline-flex;
@@ -195,6 +220,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .messages {
     flex: 1;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: 10px;
     display: flex;
     flex-direction: column;
@@ -264,6 +290,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .msg-meta {
     font-size: 10px;
     color: var(--muted);
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .tool-log {
     border: 1px solid var(--border);
@@ -271,6 +299,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     background: rgba(128, 128, 128, 0.06);
     padding: 5px 8px;
     font-size: 11px;
+    min-width: 0;
+    max-width: 100%;
   }
   .tool-log-head {
     display: flex;
@@ -308,6 +338,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
+    max-width: 100%;
   }
   .approval-card.pending {
     border-color: rgba(251, 191, 36, 0.65);
@@ -323,9 +355,33 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 6px;
     font-size: 11px;
     font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .hist-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg);
+    cursor: pointer;
+  }
+  .hist-item.active {
+    border-color: var(--accent);
+    background: rgba(59, 130, 246, 0.1);
+  }
+  .hist-meta {
+    font-size: 10px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .card-cmd {
     background: rgba(0, 0, 0, 0.3);
@@ -415,9 +471,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <span class="dot" id="status-dot"></span>
         <span id="status-text">Starting sidecar...</span>
       </div>
-      <button id="btn-sync" title="Refresh local/provider models">Sync</button>
-      <button id="btn-keys" title="Configure API Keys (SecretStorage) & URLs">Keys</button>
-      <button id="btn-new" title="New chat session">New</button>
+      <div class="header-btns">
+        <button id="btn-hist" title="Saved chat sessions for this workspace">Hist</button>
+        <button id="btn-sync" title="Refresh local/provider models">Sync</button>
+        <button id="btn-keys" title="Configure API Keys (SecretStorage) & URLs">Keys</button>
+        <button id="btn-new" title="New chat session">New</button>
+      </div>
     </div>
     <div class="row">
       <div class="mode-bar" role="tablist" aria-label="Agent Mode">
@@ -427,23 +486,31 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       </div>
       <span class="mode-desc" id="mode-desc">Tools + Diff</span>
     </div>
-    <div class="row">
-      <select id="provider-select" style="flex:1;" title="Select LLM Provider">
-        <option value="lmstudio">LM Studio (localhost:1234)</option>
-        <option value="ollama">Ollama (localhost:11434)</option>
-        <option value="custom">OpenAI-Compatible (Custom)</option>
+    <div class="select-row">
+      <select id="provider-select" title="Select LLM Provider">
+        <option value="lmstudio">LM Studio (1234)</option>
+        <option value="ollama">Ollama (11434)</option>
+        <option value="custom">OpenAI-Compat</option>
         <option value="openai">OpenAI</option>
         <option value="gemini">Google Gemini</option>
         <option value="anthropic">Anthropic Claude</option>
         <option value="auto">Auto (First Ready)</option>
       </select>
-      <select id="model-select" style="flex:1;" title="Select Model">
+      <select id="model-select" title="Select Model">
         <option value="auto">auto</option>
       </select>
     </div>
     <div class="row" id="custom-model-row" style="display:none;">
       <input id="custom-model-input" type="text" style="flex:1;" placeholder="Optional custom model ID override (e.g. qwen2.5-coder)" />
     </div>
+  </div>
+
+  <div class="drawer" id="history-drawer">
+    <div class="row" style="justify-content:space-between;">
+      <span class="drawer-title">Workspace Chat History</span>
+      <button id="btn-close-hist">Close</button>
+    </div>
+    <div id="history-list" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 
   <div class="drawer" id="settings-drawer">
@@ -470,9 +537,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent (Phase B)</strong><br />
-      Modes: <code>Agent</code> (VS Code API tools + <code>vscode.diff</code> + Terminal), <code>Plan</code> (read-only), <code>Ask</code> (chat).<br /><br />
-      Shortcut: press <code>Ctrl+K</code> inside any editor for inline edit with diff preview.
+      <strong>HelloGemini Agent (Phase C)</strong><br />
+      Modes: <code>Agent</code> (VS Code tools + <code>vscode.diff</code>), <code>Plan</code> (read-only), <code>Ask</code> (chat).<br /><br />
+      Shortcut: press <code>Ctrl+K</code> in any editor for inline diff edit. Sessions auto-save per workspace (<code>Hist</code>).
     </div>
   </div>
 
@@ -498,6 +565,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     streaming: false,
     providers: [],
     keyStatus: [],
+    sessions: [],
     activeBubbleId: null,
     activeStatusId: null,
     activeRawText: "",
@@ -519,6 +587,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const customModelRow = document.getElementById("custom-model-row");
   const customModelInput = document.getElementById("custom-model-input");
   const drawer = document.getElementById("settings-drawer");
+  const histDrawer = document.getElementById("history-drawer");
+  const historyList = document.getElementById("history-list");
   const keysList = document.getElementById("keys-list");
   const epLmstudio = document.getElementById("ep-lmstudio");
   const epOllama = document.getElementById("ep-ollama");
@@ -639,6 +709,24 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     scrollBottom();
   }
 
+  function cleanToolMessage(raw) {
+    return String(raw || "")
+      .replace(/^ERROR:\s*/i, "")
+      .replace(/^user ne mana kiya$/i, "Cancelled by user.")
+      .trim();
+  }
+
+  function formatToolBadge(raw) {
+    const src = String(raw || "");
+    if (src.startsWith("Cancelled:") || /^user ne mana kiya$/i.test(src)) {
+      return { cls: "warn", label: "cancelled" };
+    }
+    if (src.startsWith("ERROR:")) {
+      return { cls: "err", label: "error" };
+    }
+    return { cls: "ok", label: "ok" };
+  }
+
   function finishToolLog(action, resultText) {
     if (!state.pendingToolEls.length) return;
     let idx = state.pendingToolEls.findIndex((item) => item.action === (action || ""));
@@ -648,12 +736,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     if (!targetEl) return;
     const badge = targetEl.querySelector(".badge");
     const body = targetEl.querySelector(".tool-log-body");
-    const isErr = String(resultText || "").startsWith("ERROR:") || resultText === "user ne mana kiya";
+    const st = formatToolBadge(resultText);
     if (badge) {
-      badge.className = "badge " + (isErr ? "err" : "ok");
-      badge.textContent = isErr ? "stopped" : "ok";
+      badge.className = "badge " + st.cls;
+      badge.textContent = st.label;
     }
-    if (body) body.textContent = String(resultText || "").slice(0, 3000);
+    if (body) body.textContent = cleanToolMessage(resultText).slice(0, 3000);
     scrollBottom();
   }
 
@@ -695,7 +783,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       card.status === "pending" ? "Needs Approval" :
       card.status === "applied" ? "Applied (VS Code)" :
       card.status === "running" ? "Running..." :
-      card.status === "done" ? (typeof card.exitCode === "number" ? "Exit " + card.exitCode : "Done") :
+      card.status === "done" ? (card.kind === "delete" ? "Deleted" : (typeof card.exitCode === "number" ? "Exit " + card.exitCode : "Done")) :
       card.status === "rejected" ? "Rejected" :
       card.status === "error" ? "Error" : card.status;
     const badgeClass =
@@ -832,7 +920,15 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     modelSel.innerHTML = "";
     const autoOpt = document.createElement("option");
     autoOpt.value = "auto";
-    autoOpt.textContent = models.length ? "auto (" + models[0] + ")" : "auto";
+    if (models.length) {
+      const m0 = models[0];
+      const shortM0 = m0.length > 18 ? m0.replace(/^gemini-/, "").slice(0, 18) : m0;
+      autoOpt.textContent = "auto (" + shortM0 + ")";
+      modelSel.title = "Selected: auto (" + m0 + ")";
+    } else {
+      autoOpt.textContent = "auto";
+      modelSel.title = "Selected: auto";
+    }
     modelSel.appendChild(autoOpt);
 
     for (const m of models) {
@@ -844,10 +940,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
     if (prev && prev !== "auto" && models.includes(prev)) {
       modelSel.value = prev;
+      modelSel.title = "Model: " + prev;
     } else {
       modelSel.value = "auto";
       state.model = "auto";
     }
+
+    providerSel.title = found ? found.name : ("Provider: " + pid);
 
     customModelRow.style.display = (pid === "custom" || pid === "lmstudio" || pid === "ollama") ? "flex" : "none";
     if (found) {
@@ -962,11 +1061,119 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     state.activeRawText = "";
     setStreaming(false);
   }
+  function renderHistoryList() {
+    if (!historyList) return;
+    historyList.innerHTML = "";
+    const list = Array.isArray(state.sessions) ? state.sessions : [];
+    if (!list.length) {
+      const p = document.createElement("div");
+      p.className = "hist-meta";
+      p.textContent = "No saved sessions yet.";
+      historyList.appendChild(p);
+      return;
+    }
+    for (const item of list) {
+      const row = document.createElement("div");
+      row.className = "hist-item" + (item.active ? " active" : "");
+
+      const info = document.createElement("div");
+      info.style.minWidth = "0";
+      info.style.flex = "1";
+      const titleEl = document.createElement("div");
+      titleEl.style.fontSize = "12px";
+      titleEl.style.fontWeight = item.active ? "600" : "500";
+      titleEl.style.overflow = "hidden";
+      titleEl.style.textOverflow = "ellipsis";
+      titleEl.style.whiteSpace = "nowrap";
+      titleEl.textContent = item.title || "Untitled";
+      const subEl = document.createElement("div");
+      subEl.className = "hist-meta";
+      const dt = new Date(item.updatedAt || Date.now());
+      const tm = isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      subEl.textContent = (item.mode || "agent").toUpperCase() + " • " + (item.turnCount || 0) + " turns" + (tm ? " • " + tm : "");
+      info.appendChild(titleEl);
+      info.appendChild(subEl);
+
+      info.addEventListener("click", () => {
+        if (state.streaming) return;
+        histDrawer.classList.remove("open");
+        vscode.postMessage({ type: "restoreSession", id: item.id });
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.textContent = "Del";
+      delBtn.className = "danger";
+      delBtn.style.padding = "2px 6px";
+      delBtn.style.fontSize = "11px";
+      delBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (state.streaming) return;
+        vscode.postMessage({ type: "deleteSession", id: item.id });
+      });
+
+      row.appendChild(info);
+      row.appendChild(delBtn);
+      historyList.appendChild(row);
+    }
+  }
+
+  function hydrateSavedSession(session) {
+    clearChatUi();
+    if (!session) return;
+    if (session.provider) {
+      state.provider = session.provider;
+      providerSel.value = session.provider;
+    }
+    if (session.model) {
+      state.model = session.model;
+    }
+    if (session.mode) {
+      applyModeUi(session.mode);
+    }
+    refreshModelDropdown();
+
+    const items = Array.isArray(session.items) ? session.items : [];
+    for (const it of items) {
+      if (it.kind === "message") {
+        const id = createMessageBubble(it.role || "assistant", it.text || "", it.role || "assistant");
+        if (it.meta) {
+          const wrap = document.getElementById(id);
+          if (wrap) wrap.querySelector(".msg-meta").textContent = it.meta;
+        }
+      } else if (it.kind === "tool") {
+        createToolLog(it.action || "tool", it.target || "", it.batch || "");
+        const lastEl = state.pendingToolEls.pop();
+        if (lastEl && lastEl.el && it.toolStatus && it.toolStatus !== "running") {
+          const badge = lastEl.el.querySelector(".badge");
+          const body = lastEl.el.querySelector(".tool-log-body");
+          if (badge) {
+            badge.className = "badge " + (it.toolStatus === "ok" ? "ok" : it.toolStatus === "cancelled" ? "warn" : "err");
+            badge.textContent = it.toolStatus;
+          }
+          if (body) body.textContent = cleanToolMessage(it.result || "").slice(0, 3000);
+        }
+      } else if (it.kind === "plan") {
+        renderPlanCard(it.goal || "", it.steps || [], it.files || []);
+      } else if (it.kind === "card" && it.card) {
+        renderOrUpdateApprovalCard(it.card);
+      }
+    }
+  }
+
   document.getElementById("btn-new").addEventListener("click", () => {
     vscode.postMessage({ type: "newChat" });
     clearChatUi();
   });
+  document.getElementById("btn-hist").addEventListener("click", () => {
+    drawer.classList.remove("open");
+    renderHistoryList();
+    histDrawer.classList.toggle("open");
+  });
+  document.getElementById("btn-close-hist").addEventListener("click", () => {
+    histDrawer.classList.remove("open");
+  });
   document.getElementById("btn-keys").addEventListener("click", () => {
+    histDrawer.classList.remove("open");
     drawer.classList.toggle("open");
   });
   document.getElementById("btn-close-drawer").addEventListener("click", () => {
@@ -990,6 +1197,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   });
   modelSel.addEventListener("change", () => {
     state.model = modelSel.value;
+    modelSel.title = "Model: " + (state.model || "auto");
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   customModelInput.addEventListener("input", () => {
@@ -1020,6 +1228,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "hydrate") {
       state.providers = msg.providers || [];
       state.keyStatus = msg.keyStatus || [];
+      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      if (msg.provider) {
+        state.provider = msg.provider;
+        providerSel.value = msg.provider;
+      }
+      if (msg.model) state.model = msg.model;
       if (msg.mode) applyModeUi(msg.mode);
       if (msg.endpoints) {
         epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";
@@ -1027,8 +1241,20 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         epCustomBase.value = msg.endpoints.CUSTOM_API_BASE || "";
         epCustomModel.value = msg.endpoints.CUSTOM_MODEL || "";
       }
-      refreshModelDropdown();
+      if (msg.activeSession) {
+        hydrateSavedSession(msg.activeSession);
+      } else {
+        refreshModelDropdown();
+      }
       renderKeysList();
+      renderHistoryList();
+    } else if (msg.type === "sessionRestored") {
+      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      hydrateSavedSession(msg.session);
+      renderHistoryList();
+    } else if (msg.type === "sessionsUpdated") {
+      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      renderHistoryList();
     } else if (msg.type === "approvalCard" || msg.type === "approvalCardUpdate") {
       renderOrUpdateApprovalCard(msg.card);
     } else if (msg.type === "sse") {
@@ -1069,7 +1295,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           if (old) old.remove();
           state.activeBubbleId = null;
         }
-        createMessageBubble("error", data.message || "Unknown sidecar error", "error");
+        createMessageBubble("error", cleanToolMessage(data.message || "Unknown sidecar error"), "error");
         setStreaming(false);
       } else if (ev.type === "task_finished") {
         removeTransientStatus();
@@ -1083,6 +1309,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
     } else if (msg.type === "resetChatUi") {
       clearChatUi();
+      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      renderHistoryList();
     } else if (msg.type === "chatError") {
       removeTransientStatus();
       if (state.activeBubbleId && !state.activeRawText) {
@@ -1090,7 +1318,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         if (old) old.remove();
         state.activeBubbleId = null;
       }
-      createMessageBubble("error", msg.message || "Request failed", "error");
+      createMessageBubble("error", cleanToolMessage(msg.message || "Request failed"), "error");
       setStreaming(false);
     }
   });

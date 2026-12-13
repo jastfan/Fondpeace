@@ -18,7 +18,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const toolHost = new VscodeToolHost(sidecar, diffManager);
   sidecarRef = sidecar;
 
-  const chatProvider = new ChatViewProvider(secretManager, sidecar, toolHost, diffManager);
+  const chatProvider = new ChatViewProvider(context, secretManager, sidecar, toolHost, diffManager);
   context.subscriptions.push(
     output,
     sidecar,

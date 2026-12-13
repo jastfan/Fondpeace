@@ -3,10 +3,9 @@ import * as vscode from "vscode";
 import { getChatWebviewHtml } from "./chatWebviewHtml";
 import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
+import { AgentMode, SessionStore } from "./sessionStore";
 import { SidecarClient, SidecarHealth } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
-
-export type AgentMode = "agent" | "plan" | "ask";
 
 export class ChatViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = "hellogemini.chatView";
@@ -14,8 +13,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private selectedProvider: string;
   private selectedModel = "auto";
   private selectedMode: AgentMode;
+  private readonly store: SessionStore;
 
   constructor(
+    context: vscode.ExtensionContext,
     private readonly secretManager: SecretManager,
     private readonly sidecar: SidecarClient,
     private readonly toolHost: VscodeToolHost,
@@ -25,6 +26,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.selectedProvider = cfg.get<string>("defaultProvider", "lmstudio") || "lmstudio";
     const m = cfg.get<string>("defaultMode", "agent");
     this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
+
+    this.store = new SessionStore(context.workspaceState, this.selectedProvider, this.selectedMode);
+    const active = this.store.getActiveSession();
+    if (active.items.length > 0) {
+      this.selectedProvider = active.provider || this.selectedProvider;
+      this.selectedModel = active.model || this.selectedModel;
+      this.selectedMode = active.mode || this.selectedMode;
+    }
 
     this.sidecar.onSseEvent((evt) => {
       if (evt.type === "vscode_tool_request") {
@@ -37,19 +46,61 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         }
         return;
       }
+
+      this.recordSseEvent(evt.type, evt.data || {});
       this.post({ type: "sse", event: evt });
     });
 
     this.sidecar.onStatusChanged((st) => {
       if (st.status === "offline" || st.status === "error") {
         this.toolHost.cancelAllPending();
+      } else if (st.status === "ready") {
+        void this.syncSidecarHistory();
       }
       this.post({ type: "status", ...st });
     });
 
     this.toolHost.onCardEvent((payload) => {
+      if (payload?.card) {
+        this.store.upsertCard(payload.card);
+      }
       this.post(payload);
     });
+  }
+
+  private recordSseEvent(type: string, data: Record<string, unknown>): void {
+    if (type === "step") {
+      const action = String(data.action || "");
+      if (action && action !== "done") {
+        this.store.recordToolStep(action, String(data.target || ""), String(data.batch || ""));
+      }
+    } else if (type === "tool_result") {
+      this.store.recordToolResult(String(data.action || ""), String(data.result || ""));
+    } else if (type === "plan") {
+      const steps = Array.isArray(data.steps) ? data.steps.map(String) : [];
+      const files = Array.isArray(data.files) ? data.files.map(String) : [];
+      this.store.recordPlan(String(data.goal || ""), steps, files);
+    } else if (type === "done") {
+      const metaParts = [data.provider ? String(data.provider) : "", data.model ? String(data.model) : ""];
+      if (Array.isArray(data.edited) && data.edited.length > 0) {
+        metaParts.push("edited: " + data.edited.map(String).join(", "));
+      }
+      this.store.recordAssistantDone(String(data.message || ""), metaParts.filter(Boolean).join(" • "));
+    } else if (type === "error") {
+      this.store.recordError(String(data.message || "Unknown sidecar error"));
+    }
+  }
+
+  private async syncSidecarHistory(): Promise<void> {
+    if (!this.sidecar.getPort()) return;
+    try {
+      const active = this.store.getActiveSession();
+      await this.sidecar.request("POST", "/api/history/restore", {
+        history: active.sidecarHistory,
+      }, 5000);
+    } catch {
+      // Ignore if sidecar busy/restarting
+    }
   }
 
   getSelectedProviderAndModel(): { provider: string; model: string } {
@@ -88,19 +139,26 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   async newChat(): Promise<void> {
     this.toolHost.cancelAllPending();
+    this.store.startNewSession(this.selectedMode, this.selectedProvider, this.selectedModel);
     try {
       await this.sidecar.request("POST", "/api/chat/new", {});
     } catch (err) {
       this.sidecar.output.appendLine(`[chat] newChat failed: ${err instanceof Error ? err.message : String(err)}`);
     }
-    this.post({ type: "resetChatUi" });
+    this.post({
+      type: "resetChatUi",
+      sessions: this.store.listSummaries(),
+    });
   }
 
   async refreshHydration(): Promise<void> {
+    const active = this.store.getActiveSession();
+    const sessions = this.store.listSummaries();
     try {
       const health = await this.sidecar.request<SidecarHealth>("GET", "/api/health");
       const keyStatus = await this.secretManager.getKeyStatusForUi();
       const endpoints = this.secretManager.getEndpointEnv();
+      await this.syncSidecarHistory();
       this.post({
         type: "status",
         status: "ready",
@@ -113,12 +171,27 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         keyStatus,
         endpoints,
         mode: this.selectedMode,
+        provider: this.selectedProvider,
+        model: this.selectedModel,
+        activeSession: active,
+        sessions,
       });
     } catch (err) {
       this.post({
         type: "status",
         status: "error",
         detail: err instanceof Error ? err.message : String(err),
+      });
+      this.post({
+        type: "hydrate",
+        providers: [],
+        keyStatus: await this.secretManager.getKeyStatusForUi(),
+        endpoints: this.secretManager.getEndpointEnv(),
+        mode: this.selectedMode,
+        provider: this.selectedProvider,
+        model: this.selectedModel,
+        activeSession: active,
+        sessions,
       });
     }
   }
@@ -141,6 +214,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedProvider = provider;
       this.selectedModel = model;
       this.selectedMode = mode;
+      this.store.recordUserPrompt(text, mode, provider, model);
+      this.post({ type: "sessionsUpdated", sessions: this.store.listSummaries() });
 
       try {
         await this.sidecar.request("POST", "/api/task", {
@@ -151,9 +226,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           auto_writes: false,
         });
       } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        this.store.recordError(errMsg);
         this.post({
           type: "chatError",
-          message: err instanceof Error ? err.message : String(err),
+          message: errMsg,
         });
       }
       return;
@@ -188,6 +265,41 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
+    if (t === "restoreSession") {
+      const sid = String(msg.id || "").trim();
+      const restored = this.store.selectSession(sid);
+      if (!restored) return;
+      this.toolHost.cancelAllPending();
+      this.selectedMode = restored.mode;
+      this.selectedProvider = restored.provider;
+      this.selectedModel = restored.model;
+      await this.syncSidecarHistory();
+      this.post({
+        type: "sessionRestored",
+        session: restored,
+        sessions: this.store.listSummaries(),
+      });
+      return;
+    }
+
+    if (t === "deleteSession") {
+      const sid = String(msg.id || "").trim();
+      const wasActive = sid === this.store.getActiveSession().id;
+      const next = this.store.deleteSession(sid, this.selectedMode, this.selectedProvider);
+      if (wasActive) {
+        this.toolHost.cancelAllPending();
+        await this.syncSidecarHistory();
+        this.post({
+          type: "sessionRestored",
+          session: next,
+          sessions: this.store.listSummaries(),
+        });
+      } else {
+        this.post({ type: "sessionsUpdated", sessions: this.store.listSummaries() });
+      }
+      return;
+    }
+
     if (t === "syncProviders") {
       try {
         const provider = typeof msg.provider === "string" ? msg.provider : undefined;
@@ -205,6 +317,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (t === "selectMode") {
       const m = String(msg.mode || "agent").trim().toLowerCase();
       this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
       await vscode.workspace.getConfiguration("hellogemini").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { mode: this.selectedMode });
@@ -218,6 +331,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const provider = String(msg.provider || "lmstudio");
       this.selectedProvider = provider;
       this.selectedModel = "auto";
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
       await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { provider });
@@ -229,6 +343,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
     if (t === "selectModel") {
       this.selectedModel = String(msg.model || "auto");
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
       return;
     }
 

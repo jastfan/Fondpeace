@@ -230,10 +230,10 @@ def safe(path, root=None):
     base_root = os.path.realpath(root or ROOT)
     rel = str(path or "").strip()
     if not rel:
-        raise ValueError("khali path allowed nahi hai")
+        raise ValueError("Empty path is not allowed.")
     full = os.path.realpath(os.path.join(base_root, rel))
     if (full != base_root and not full.startswith(base_root + os.sep)) or g.is_secret(full, root=base_root):
-        raise ValueError("ye path allowed nahi hai")
+        raise ValueError("Access denied: path must remain inside workspace and cannot access protected files (.env / keys).")
     return full
 
 
@@ -374,11 +374,11 @@ def _fuzzy_replace_once(content, find_str, replace_str):
                 break
             lines.append(norm_doc[:pos].count("\n") + 1)
             idx = pos + 1
-        return None, f"find text {n} jagah mila (lines {lines[:8]}) — aas-paas ki 2-3 lines add karke unique banao"
+        return None, f"Target text matched {n} places (lines {lines[:8]}). Include 2-3 surrounding lines so it is unique."
     doc_lines = norm_doc.splitlines(keepends=True)
     find_lines = [ln.rstrip() for ln in norm_find.splitlines()]
     if not find_lines:
-        return None, "find text khali hai"
+        return None, "Empty 'find' text is not allowed."
     matches, span = [], len(find_lines)
     for i in range(0, max(0, len(doc_lines) - span + 1)):
         if [doc_lines[i + j].rstrip("\r\n").rstrip() for j in range(span)] == find_lines:
@@ -387,7 +387,7 @@ def _fuzzy_replace_once(content, find_str, replace_str):
         i = matches[0]
         rep_block = norm_rep + ("\n" if norm_rep and not norm_rep.endswith("\n") and doc_lines[i + span - 1].endswith("\n") else "")
         return "".join(doc_lines[:i]) + rep_block + "".join(doc_lines[i + span:]), None
-    return None, "find text file mein nahi mila — 'read' se exact lines dekh kar dobara try karo"
+    return None, "Target text not found in file. Run 'read' first to check exact contents."
 
 
 def outline_file(path, root=None):
@@ -625,7 +625,7 @@ def tool(a, session=None, hooks=None, read_only=False):
     kind = a.get("action")
 
     if read_only and kind not in {"plan", "list", "search", "outline", "read", "git", "done"}:
-        return f"ERROR: read-only subagent '{kind}' nahi chala sakta"
+        return f"ERROR: Plan mode is read-only — cannot run '{kind}'. Switch to Agent mode to edit files or execute commands."
 
     if kind == "plan":
         goal = str(a.get("goal") or "").strip()
@@ -634,7 +634,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         if session is not None:
             session["plan"] = {"goal": goal, "steps": steps, "files": files_hint}
         hooks.emit("plan", {"goal": goal, "steps": steps, "files": files_hint})
-        return "plan noted; ab pehle inspection/edit step execute karo"
+        return "Plan recorded. Continue inspecting files if needed or finish with 'done'."
 
     if kind == "list":
         sub = a.get("dir") or "."
@@ -660,7 +660,7 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "search":
         q = str(a.get("text") or "").strip()
         if not q:
-            return "ERROR: 'search' ke liye 'text' chahiye"
+            return "ERROR: 'search' requires a non-empty 'text' query."
         use_rx = bool(a.get("regex"))
         sub = a.get("path") or "."
         if getattr(hooks, "has_vscode_tools", False):
@@ -687,7 +687,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "outline":
         if not a.get("path"):
-            return "ERROR: 'outline' ke liye 'path' chahiye"
+            return "ERROR: 'outline' requires 'path'."
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("outline", {"path": a["path"]})
             if res_vc is not None:
@@ -696,7 +696,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "read":
         if not a.get("path"):
-            return "ERROR: 'read' ke liye 'path' chahiye"
+            return "ERROR: 'read' requires 'path'."
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("read", {
                 "path": a["path"], "start": a.get("start"), "end": a.get("end"), "max_lines": READ_MAX_LINES
@@ -729,7 +729,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "write":
         if not a.get("path") or "content" not in a:
-            return "ERROR: 'write' ke liye 'path' aur 'content' dono chahiye"
+            return "ERROR: 'write' requires both 'path' and 'content'."
         if getattr(hooks, "has_vscode_tools", False):
             return _vscode_propose_write(a["path"], str(a["content"]), session=session, hooks=hooks, root=base_root)
         return save_file(a["path"], str(a["content"]), session=session, hooks=hooks, root=base_root)
@@ -737,14 +737,14 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "edit":
         path = a.get("path")
         if not path:
-            return "ERROR: 'edit' ke liye 'path' chahiye"
+            return "ERROR: 'edit' requires 'path'."
         hunks = a.get("edits")
         if not hunks:
             if "find" not in a or "replace" not in a:
-                return "ERROR: 'edit' ke liye 'edits' list ya 'find'+'replace' chahiye"
+                return "ERROR: 'edit' requires an 'edits' list or 'find' + 'replace'."
             hunks = [{"find": a["find"], "replace": a["replace"]}]
         if not isinstance(hunks, list):
-            return "ERROR: 'edits' list honi chahiye"
+            return "ERROR: 'edits' must be a list."
         if getattr(hooks, "has_vscode_tools", False):
             work = hooks.vscode_tool_call("read_raw", {"path": path, "allow_missing": False})
             if isinstance(work, str) and work.startswith("ERROR:"):
@@ -753,10 +753,10 @@ def tool(a, session=None, hooks=None, read_only=False):
             work = read_raw(path, root=base_root)
         for idx, h in enumerate(hunks, 1):
             if not isinstance(h, dict) or "find" not in h or "replace" not in h:
-                return f"ERROR: hunk #{idx} me 'find' aur 'replace' dono chahiye"
+                return f"ERROR: Hunk #{idx} must include both 'find' and 'replace'."
             updated, err = _fuzzy_replace_once(work, h["find"], h["replace"])
             if err:
-                return f"ERROR hunk #{idx}: {err}"
+                return f"ERROR: Hunk #{idx}: {err}"
             work = updated
         if getattr(hooks, "has_vscode_tools", False):
             return _vscode_propose_write(path, work, session=session, hooks=hooks, root=base_root)
@@ -764,18 +764,18 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "delete":
         if not a.get("path"):
-            return "ERROR: 'delete' ke liye 'path' chahiye"
+            return "ERROR: 'delete' requires 'path'."
         full = safe(a["path"], root=base_root)
         rel = rel_path(full, root=base_root)
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("delete", {"path": rel})
-            if not str(res_vc).startswith("ERROR:") and res_vc != "user ne mana kiya" and session is not None:
+            if not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya" and session is not None:
                 session["edited"].add(rel)
             return res_vc
         if not os.path.isfile(full):
-            return f"ERROR: file nahi mili: {rel}"
-        if not hooks.confirm("delete", f"File delete karun ({rel})?", details=rel, allow_all=False, force_manual=True, session=session):
-            return "user ne mana kiya"
+            return f"ERROR: File not found: {rel}"
+        if not hooks.confirm("delete", f"Delete {rel}?", details=rel, allow_all=False, force_manual=True, session=session):
+            return f"Cancelled: user declined deleting {rel}."
         _backup_before_change(full, rel, session)
         os.remove(full)
         if session is not None:
@@ -796,13 +796,13 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "run":
         cmd = str(a.get("command") or "").strip()
         if not cmd:
-            return "ERROR: 'run' ke liye 'command' chahiye"
+            return "ERROR: 'run' requires 'command'."
         risk = is_risky_command(cmd)
         if risk:
             hooks.emit("risk", {"command": cmd})
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("run", {"command": cmd, "risky": bool(risk)})
-            if session is not None and not str(res_vc).startswith("ERROR:") and res_vc != "user ne mana kiya":
+            if session is not None and not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya":
                 session["last_run"] = f"`{cmd}` -> executed in VS Code Terminal"
             return _clip_text(str(res_vc))
         if not hooks.confirm("run", f"Command chalaun: {cmd}", details=cmd, allow_all=False, force_manual=bool(risk), session=session):
@@ -898,10 +898,10 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
     old_norm = (old_raw or "").replace("\r\n", "\n") if existed else ""
     new_norm = str(new_text).replace("\r\n", "\n")
     if existed and old_norm == new_norm:
-        return "koi change nahi tha (file pehle se same hai)"
+        return "No changes detected (file already matches proposed content)."
     probs = g.check_syntax_text(rel, new_norm)
     if probs:
-        return "ERROR: proposed edit me syntax error hai (fix before proposing diff):\n- " + "\n- ".join(probs)
+        return "ERROR: Proposed edit failed syntax check (fix before proposing diff):\n- " + "\n- ".join(probs)
     diff = list(difflib.unified_diff(old_norm.splitlines(), new_norm.splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
     diff_text = "\n".join(diff[:160])
     add = sum(1 for d in diff if d.startswith("+") and not d.startswith("+++"))
@@ -915,7 +915,7 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
         "rem": rem,
         "is_new": not existed,
     })
-    if isinstance(res_vc, str) and not res_vc.startswith("ERROR:") and res_vc != "user ne mana kiya":
+    if isinstance(res_vc, str) and not res_vc.startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya":
         if session is not None:
             session["edited"].add(rel)
             session.setdefault("task_diffs", []).append(diff_text)
@@ -1551,13 +1551,13 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
             hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": res[:4000]})
             last_ro_sig = sig if (len(batch) == 1 and kind in READ_ONLY_ACTIONS) else None
 
-            bad = res.startswith("ERROR:") or "syntax toot gaya" in res or (kind == "edit" and "nahi mila" in res)
+            bad = res.startswith("ERROR:") or "syntax toot gaya" in res
             if kind == "run" and res.startswith("exit code ") and not res.startswith("exit code 0\n"):
                 bad = True
             batch_outputs.append(f"[{kind} {target_lbl}]\n{res}" if len(batch) > 1 else res)
             audit.append({"ts": time.time(), "step": step, "action": act, "error": bad, "usage": u})
 
-            if bad or res == "user ne mana kiya":
+            if bad or res == "user ne mana kiya" or res.startswith("Cancelled:"):
                 step_err = True
                 if kind not in READ_ONLY_ACTIONS:
                     break
