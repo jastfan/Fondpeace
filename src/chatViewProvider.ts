@@ -368,6 +368,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
     if (t === "saveEndpoints") {
       const cfg = vscode.workspace.getConfiguration("hellogemini");
+      await cfg.update("openrouterBaseUrl", String(msg.openrouterBaseUrl || "https://openrouter.ai/api/v1"), vscode.ConfigurationTarget.Global);
       await cfg.update("lmstudioBaseUrl", String(msg.lmstudioBaseUrl || "http://localhost:1234"), vscode.ConfigurationTarget.Global);
       await cfg.update("ollamaBaseUrl", String(msg.ollamaBaseUrl || "http://localhost:11434"), vscode.ConfigurationTarget.Global);
       await cfg.update("customBaseUrl", String(msg.customBaseUrl || ""), vscode.ConfigurationTarget.Global);

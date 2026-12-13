@@ -8,6 +8,7 @@ export interface SecretKeySpec {
 }
 
 export const SECRET_KEY_SPECS: SecretKeySpec[] = [
+  { envVar: "OPENROUTER_API_KEY", label: "OpenRouter API Key", providerId: "openrouter", placeholder: "sk-or-v1-..." },
   { envVar: "GEMINI_API_KEY", label: "Google Gemini API Key", providerId: "gemini", placeholder: "AIza..." },
   { envVar: "ANTHROPIC_API_KEY", label: "Anthropic Claude API Key", providerId: "anthropic", placeholder: "sk-ant-..." },
   { envVar: "OPENAI_API_KEY", label: "OpenAI API Key", providerId: "openai", placeholder: "sk-..." },
@@ -71,6 +72,7 @@ export class SecretManager {
   getEndpointEnv(): Record<string, string> {
     const cfg = vscode.workspace.getConfiguration("hellogemini");
     return {
+      OPENROUTER_API_BASE: String(cfg.get<string>("openrouterBaseUrl") || "https://openrouter.ai/api/v1").trim(),
       LMSTUDIO_HOST: String(cfg.get<string>("lmstudioBaseUrl") || "http://localhost:1234").trim(),
       OLLAMA_HOST: String(cfg.get<string>("ollamaBaseUrl") || "http://localhost:11434").trim(),
       CUSTOM_API_BASE: String(cfg.get<string>("customBaseUrl") || "").trim(),
@@ -110,7 +112,7 @@ export class SecretManager {
         label: spec.label,
         providerId: spec.providerId,
         set: Boolean(val),
-        masked: val ? maskSecret(val) : "",
+        masked: val ? "Saved" : "",
       };
     });
   }

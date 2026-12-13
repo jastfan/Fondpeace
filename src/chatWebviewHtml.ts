@@ -461,6 +461,17 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .tool-warn {
+    display: none;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #fde68a;
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .tool-warn.show { display: block; }
 </style>
 </head>
 <body>
@@ -488,6 +499,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     </div>
     <div class="select-row">
       <select id="provider-select" title="Select LLM Provider">
+        <option value="openrouter">OpenRouter (:free / Pro)</option>
         <option value="lmstudio">LM Studio (1234)</option>
         <option value="ollama">Ollama (11434)</option>
         <option value="custom">OpenAI-Compat</option>
@@ -521,6 +533,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     <div id="keys-list" style="display:flex;flex-direction:column;gap:6px;"></div>
     <div class="drawer-title" style="margin-top:4px;">Endpoints</div>
     <div class="ep-item">
+      <label class="key-head">OpenRouter Base URL</label>
+      <input id="ep-openrouter" type="text" placeholder="https://openrouter.ai/api/v1" />
       <label class="key-head">LM Studio Base URL</label>
       <input id="ep-lmstudio" type="text" placeholder="http://localhost:1234" />
       <label class="key-head">Ollama Base URL</label>
@@ -544,6 +558,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   </div>
 
   <div class="composer">
+    <div class="tool-warn" id="tool-warning"></div>
     <textarea id="prompt-input" placeholder="Ask or give a coding task (Enter = send, Shift+Enter = newline)"></textarea>
     <div class="composer-actions">
       <span class="hint" id="provider-hint">Ready</span>
@@ -590,12 +605,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const histDrawer = document.getElementById("history-drawer");
   const historyList = document.getElementById("history-list");
   const keysList = document.getElementById("keys-list");
+  const epOpenrouter = document.getElementById("ep-openrouter");
   const epLmstudio = document.getElementById("ep-lmstudio");
   const epOllama = document.getElementById("ep-ollama");
   const epCustomBase = document.getElementById("ep-custom-base");
   const epCustomModel = document.getElementById("ep-custom-model");
   const messagesEl = document.getElementById("messages");
   const emptyState = document.getElementById("empty-state");
+  const toolWarningEl = document.getElementById("tool-warning");
   const promptInput = document.getElementById("prompt-input");
   const providerHint = document.getElementById("provider-hint");
   const btnSend = document.getElementById("btn-send");
@@ -616,6 +633,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else {
       promptInput.placeholder = "Ask anything (Enter = send, Shift+Enter = newline)...";
     }
+    if (typeof updateToolWarning === "function") updateToolWarning();
   }
   applyModeUi(state.mode);
 
@@ -911,11 +929,43 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     promptInput.disabled = active;
   }
 
+  function updateToolWarning() {
+    if (!toolWarningEl) return;
+    if (state.mode !== "agent") {
+      toolWarningEl.classList.remove("show");
+      toolWarningEl.textContent = "";
+      return;
+    }
+    const pid = providerSel.value;
+    const found = state.providers.find((p) => p.id === pid);
+    const chosen = customModelInput.value.trim() || modelSel.value || "auto";
+    const models = found ? (found.fast_models || []) : [];
+    const effective = (chosen === "auto" && models.length) ? models[0] : chosen;
+    const noTools = new Set(found && Array.isArray(found.no_tools_models) ? found.no_tools_models : []);
+    const isSmall = /(?:^|[-_/])(?:0\.5|1|1\.5|1\.7|2|3|4)b(?:[-_/:]|$)/i.test(effective);
+    const noToolsMatch = noTools.has(effective);
+    const weakProvider = pid === "pollinations";
+
+    if (effective && effective !== "auto" && (noToolsMatch || isSmall || weakProvider)) {
+      const reason = noToolsMatch
+        ? "tool-calling supported nahi hai"
+        : isSmall
+          ? "chhota model hai"
+          : "provider tool-calling limited hai";
+      toolWarningEl.textContent = "Warning (" + effective + "): " + reason + " — is model me tools unreliable hain. Tool-capable model chunein ya Ask mode use karein.";
+      toolWarningEl.classList.add("show");
+    } else {
+      toolWarningEl.classList.remove("show");
+      toolWarningEl.textContent = "";
+    }
+  }
+
   function refreshModelDropdown() {
     const pid = providerSel.value;
     const prev = state.model;
     const found = state.providers.find((p) => p.id === pid);
     const models = found ? (found.fast_models || []) : [];
+    const noTools = new Set(found && Array.isArray(found.no_tools_models) ? found.no_tools_models : []);
 
     modelSel.innerHTML = "";
     const autoOpt = document.createElement("option");
@@ -934,7 +984,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     for (const m of models) {
       const opt = document.createElement("option");
       opt.value = m;
-      opt.textContent = m;
+      let label = m;
+      if (pid === "openrouter" && m.includes(":free")) {
+        label = "[FREE] " + m;
+      }
+      if (noTools.has(m)) {
+        label += " (no tools)";
+      }
+      opt.textContent = label;
       modelSel.appendChild(opt);
     }
 
@@ -948,13 +1005,15 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
     providerSel.title = found ? found.name : ("Provider: " + pid);
 
-    customModelRow.style.display = (pid === "custom" || pid === "lmstudio" || pid === "ollama") ? "flex" : "none";
+    customModelRow.style.display = (pid === "openrouter" || pid === "custom" || pid === "lmstudio" || pid === "ollama") ? "flex" : "none";
     if (found) {
+      const freeCount = pid === "openrouter" ? models.filter((x) => x.includes(":free")).length : 0;
       const st = found.ready ? "ready" : (found.no_key ? "start local server" : "key needed");
-      providerHint.textContent = found.name + " • " + st;
+      providerHint.textContent = found.name + " • " + st + (freeCount ? (" • " + freeCount + " :free") : "");
     } else {
       providerHint.textContent = "Provider: " + pid;
     }
+    updateToolWarning();
   }
 
   function renderKeysList() {
@@ -969,7 +1028,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       lbl.textContent = item.label;
       const badge = document.createElement("span");
       badge.className = "badge" + (item.set ? " ok" : "");
-      badge.textContent = item.set ? ("SecretStorage: " + item.masked) : "Not set";
+      badge.textContent = item.set ? "SecretStorage: Saved" : "Not set";
       head.appendChild(lbl);
       head.appendChild(badge);
 
@@ -1182,6 +1241,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   document.getElementById("btn-save-endpoints").addEventListener("click", () => {
     vscode.postMessage({
       type: "saveEndpoints",
+      openrouterBaseUrl: epOpenrouter.value.trim(),
       lmstudioBaseUrl: epLmstudio.value.trim(),
       ollamaBaseUrl: epOllama.value.trim(),
       customBaseUrl: epCustomBase.value.trim(),
@@ -1198,9 +1258,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   modelSel.addEventListener("change", () => {
     state.model = modelSel.value;
     modelSel.title = "Model: " + (state.model || "auto");
+    updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   customModelInput.addEventListener("input", () => {
+    updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   promptInput.addEventListener("keydown", (e) => {
@@ -1236,6 +1298,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       if (msg.model) state.model = msg.model;
       if (msg.mode) applyModeUi(msg.mode);
       if (msg.endpoints) {
+        epOpenrouter.value = msg.endpoints.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1";
         epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";
         epOllama.value = msg.endpoints.OLLAMA_HOST || "";
         epCustomBase.value = msg.endpoints.CUSTOM_API_BASE || "";

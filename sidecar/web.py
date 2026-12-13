@@ -131,6 +131,15 @@ class WebRuntime:
         self.hooks = WebHooks(self)
         g.setup()
         providers.refresh_providers(check_local=True)
+        threading.Thread(target=self._sync_openrouter_bg, daemon=True).start()
+
+    def _sync_openrouter_bg(self):
+        try:
+            synced = providers.sync_provider_models("openrouter", timeout=4.0)
+            if synced.get("openrouter"):
+                self.broadcast("providers_updated", {"providers": providers.list_providers_status()})
+        except Exception:
+            pass
 
     def _remember_workspace(self, path):
         try:

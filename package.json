@@ -2,7 +2,7 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "hellogemini",
   "license": "MIT",
   "engines": {
@@ -169,6 +169,7 @@
           "enum": [
             "lmstudio",
             "ollama",
+            "openrouter",
             "custom",
             "openai",
             "gemini",
@@ -176,6 +177,11 @@
             "auto"
           ],
           "description": "Default LLM provider selected in the HelloGemini chat panel."
+        },
+        "hellogemini.openrouterBaseUrl": {
+          "type": "string",
+          "default": "https://openrouter.ai/api/v1",
+          "description": "OpenRouter API base URL (https://openrouter.ai/api/v1)."
         },
         "hellogemini.lmstudioBaseUrl": {
           "type": "string",

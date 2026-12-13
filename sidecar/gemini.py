@@ -321,7 +321,8 @@ def _check_key(k):
 def setup():
     if STATE["ready"]:
         return
-    keys = [{"key": key, "label": f"key{i} …{key[-4:]}", "mode": None, "ok": None,
+    no_dotenv = os.environ.get("HELLOGEMINI_NO_DOTENV") == "1"
+    keys = [{"key": key, "label": f"key{i}" if no_dotenv else f"key{i} …{key[-4:]}", "mode": None, "ok": None,
              "status": 0, "why": "", "models": []} for i, key in enumerate(ENV_KEYS, 1)]
     ths = [threading.Thread(target=_check_key, args=(k,), daemon=True) for k in keys]
     for t in ths:

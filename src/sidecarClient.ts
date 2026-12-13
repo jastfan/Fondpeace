@@ -28,6 +28,7 @@ export interface ProviderStatus {
   model_count: number;
   fast_models: string[];
   smart_models: string[];
+  no_tools_models?: string[];
   env_var: string;
 }
 

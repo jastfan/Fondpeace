@@ -207,8 +207,9 @@ AUTO_ORDER = list(PROVIDER_SPECS.keys())
 
 PSTATE = {
     "keys": {},
-    "live_models": {},   # provider -> list of live discovered model ids
-    "local_up": {},      # provider -> bool
+    "live_models": {},     # provider -> list of live discovered model ids
+    "no_tools_models": {}, # provider -> list of model ids without tool-calling support
+    "local_up": {},        # provider -> bool
     "cooldown": {},
     "rr": {},
     "last_usage": {},
@@ -231,6 +232,8 @@ def _unq(v):
 
 
 def _mask(k):
+    if os.environ.get("HELLOGEMINI_NO_DOTENV") == "1":
+        return "SecretStorage"
     if not k or len(k) < 8:
         return "***"
     return f"{k[:4]}…{k[-4:]}"
@@ -267,6 +270,7 @@ def _load_models_cache():
                 if isinstance(data, dict):
                     with _LOCK:
                         PSTATE["live_models"].update(data.get("models") or {})
+                        PSTATE["no_tools_models"].update(data.get("no_tools") or {})
         except Exception:
             pass
 
@@ -275,7 +279,11 @@ def _save_models_cache():
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
         with _LOCK:
-            payload = {"ts": time.time(), "models": dict(PSTATE["live_models"])}
+            payload = {
+                "ts": time.time(),
+                "models": dict(PSTATE["live_models"]),
+                "no_tools": dict(PSTATE["no_tools_models"]),
+            }
         with open(MODELS_CACHE_PATH, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
     except Exception:
@@ -299,6 +307,15 @@ def _local_host(pid, env):
     return spec["url"].rstrip("/")
 
 
+def _openrouter_urls(env):
+    raw = _unq((env or {}).get("OPENROUTER_API_BASE") or "https://openrouter.ai/api/v1").rstrip("/")
+    if not raw:
+        raw = "https://openrouter.ai/api/v1"
+    if raw.endswith("/chat/completions"):
+        return raw, raw[:-len("/chat/completions")] + "/models"
+    return raw + "/chat/completions", raw + "/models"
+
+
 def _custom_urls(base):
     b = _unq(base).rstrip("/")
     if not b:
@@ -320,21 +337,38 @@ def _port_open(url, timeout=0.15):
         return False
 
 
-def _fetch_models_url(url, key="", timeout=2.5):
+def _fetch_models_catalog(url, key="", timeout=3.5):
     headers = {"User-Agent": "HelloGemini-Pro/1.0"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(url, headers=headers, method="GET")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.load(r)
+    items = []
     if isinstance(data, dict):
         if "data" in data and isinstance(data["data"], list):
-            return [m.get("id") for m in data["data"] if isinstance(m, dict) and m.get("id")]
-        if "models" in data and isinstance(data["models"], list):
-            return [m.get("name") or m.get("id") for m in data["models"] if isinstance(m, dict) and (m.get("name") or m.get("id"))]
+            items = data["data"]
+        elif "models" in data and isinstance(data["models"], list):
+            items = data["models"]
     elif isinstance(data, list):
-        return [m.get("name") or m.get("id") if isinstance(m, dict) else str(m) for m in data if m]
-    return []
+        items = data
+    ids, no_tools = [], []
+    for m in items:
+        if isinstance(m, dict):
+            mid = m.get("id") or m.get("name")
+            if not mid:
+                continue
+            ids.append(mid)
+            sp = m.get("supported_parameters")
+            if isinstance(sp, list) and "tools" not in sp:
+                no_tools.append(mid)
+        elif m:
+            ids.append(str(m))
+    return ids, no_tools
+
+
+def _fetch_models_url(url, key="", timeout=2.5):
+    return _fetch_models_catalog(url, key=key, timeout=timeout)[0]
 
 
 def sync_provider_models(pid=None, timeout=4.0):
@@ -354,28 +388,39 @@ def sync_provider_models(pid=None, timeout=4.0):
                 if not _port_open(host, timeout=0.15):
                     raise OSError("local port closed")
                 murl = host + spec["models_path"]
-                ids = _fetch_models_url(murl, key=key, timeout=1.0)
+                ids, no_tools = _fetch_models_catalog(murl, key=key, timeout=1.0)
                 with _LOCK:
                     PSTATE["local_up"][p] = True
                     PSTATE["live_models"][p] = ids
+                    PSTATE["no_tools_models"][p] = no_tools
                 synced[p] = len(ids)
             elif p == "custom":
-                chat_url, models_url = _custom_urls(env.get("CUSTOM_API_BASE"))
+                _, models_url = _custom_urls(env.get("CUSTOM_API_BASE"))
                 if models_url:
-                    ids = _fetch_models_url(models_url, key=key, timeout=timeout)
+                    ids, no_tools = _fetch_models_catalog(models_url, key=key, timeout=timeout)
                     with _LOCK:
                         PSTATE["live_models"][p] = ids
+                        PSTATE["no_tools_models"][p] = no_tools
                     synced[p] = len(ids)
-            elif spec.get("models_url") and (key or spec.get("public_models")):
-                ids = _fetch_models_url(spec["models_url"], key=key, timeout=timeout)
-                if p == "openrouter":
-                    # Prioritize :free models first, then popular paid models
-                    free_ids = [i for i in ids if ":free" in i]
-                    paid_ids = [i for i in ids if ":free" not in i]
-                    ids = free_ids + paid_ids
+            elif p == "openrouter":
+                _, models_url = _openrouter_urls(env)
+                ids, no_tools = _fetch_models_catalog(models_url, key=key, timeout=max(timeout, 4.0))
+                no_tools_set = set(no_tools)
+                free_tools = [i for i in ids if ":free" in i and i not in no_tools_set]
+                free_plain = [i for i in ids if ":free" in i and i in no_tools_set]
+                paid_ids = [i for i in ids if ":free" not in i]
+                ids = free_tools + free_plain + paid_ids
                 if ids:
                     with _LOCK:
                         PSTATE["live_models"][p] = ids
+                        PSTATE["no_tools_models"][p] = no_tools
+                    synced[p] = len(ids)
+            elif spec.get("models_url") and (key or spec.get("public_models")):
+                ids, no_tools = _fetch_models_catalog(spec["models_url"], key=key, timeout=timeout)
+                if ids:
+                    with _LOCK:
+                        PSTATE["live_models"][p] = ids
+                        PSTATE["no_tools_models"][p] = no_tools
                     synced[p] = len(ids)
         except Exception:
             if spec["kind"] in ("local_openai", "ollama"):
@@ -474,6 +519,8 @@ def provider_models(pid, tier="fast"):
     spec = PROVIDER_SPECS.get(pid, {})
     env_m = _unq(env.get(f"{pid.upper()}_MODEL"))
     custom = [m.strip() for m in env_m.split(",") if m.strip()] if env_m else []
+    if pid == "openrouter" and live:
+        return list(dict.fromkeys(custom + live))
     base = spec.get("smart_models" if tier == "smart" else "fast_models", [])
     return list(dict.fromkeys(custom + live + list(base)))
 
@@ -510,10 +557,13 @@ def list_providers_status():
 
         fast_m = provider_models(pid, "fast")
         smart_m = provider_models(pid, "smart")
+        lim = 250 if pid == "openrouter" else 120
+        no_tools = sorted(PSTATE["no_tools_models"].get(pid) or [])
         out.append({
             "id": pid, "name": spec["name"], "free": bool(spec.get("free")), "no_key": bool(spec.get("no_key")),
             "ready": ready, "active_keys": active, "model_count": len(fast_m),
-            "fast_models": fast_m[:120], "smart_models": smart_m[:120], "env_var": env_var,
+            "fast_models": fast_m[:lim], "smart_models": smart_m[:lim],
+            "no_tools_models": no_tools, "env_var": env_var,
         })
     return out
 
@@ -843,6 +893,8 @@ def call_llm(prompt, system, *, provider="auto", tier="fast", prefer_model=None,
 
         if spec["kind"] in ("local_openai", "ollama"):
             url = _local_host(pid, env) + spec["chat_path"]
+        elif pid == "openrouter":
+            url, _ = _openrouter_urls(env)
         elif pid == "custom":
             url, _ = _custom_urls(env.get("CUSTOM_API_BASE"))
             if not url:
