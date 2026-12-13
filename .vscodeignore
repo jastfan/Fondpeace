@@ -1,0 +1,13 @@
+.vscode/**
+.vscodeignore
+.gitignore
+src/**
+sidecar/**
+scripts/**
+tsconfig.json
+node_modules/**
+**/*.map
+**/*.ts
+*.vsix
+**/.env*
+**/__pycache__/**

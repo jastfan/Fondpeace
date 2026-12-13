@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+*.vsix
+.env
+.env.*
+__pycache__/
+*.pyc
+.ai_cache.json
+.provider_models_cache.json
+.workspaces.json
+.ai_backup/
+.agent_logs/
+.vscode-test/
