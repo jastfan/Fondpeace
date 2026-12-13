@@ -388,7 +388,7 @@ def sync_provider_models(pid=None, timeout=4.0):
                 if not _port_open(host, timeout=0.15):
                     raise OSError("local port closed")
                 murl = host + spec["models_path"]
-                ids, no_tools = _fetch_models_catalog(murl, key=key, timeout=1.0)
+                ids, no_tools = _fetch_models_catalog(murl, key=key, timeout=2.5)
                 with _LOCK:
                     PSTATE["local_up"][p] = True
                     PSTATE["live_models"][p] = ids
@@ -622,11 +622,15 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
         else:
             messages.append({"role": "user", "content": str(prompt)})
 
+    spec_p = PROVIDER_SPECS.get(pid, {})
+    is_local_p = spec_p.get("kind") in ("local_openai", "ollama", "custom")
+    req_timeout = max(g.TIMEOUT, 180) if is_local_p else g.TIMEOUT
+
     body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": min(int(max_out or 8192), 16384)}
     if tools and pid in ("openai", "groq", "openrouter", "deepseek", "mistral", "xai", "github", "9router", "litellm"):
         body["tools"] = _to_openai_tools(tools)
         body["tool_choice"] = "auto"
-    elif response_mime == "application/json" and pid in ("openai", "groq", "deepseek", "mistral", "openrouter", "xai", "cerebras", "9router"):
+    elif response_mime == "application/json" and pid in ("openai", "groq", "deepseek", "mistral", "openrouter", "xai", "cerebras", "9router", "ollama"):
         body["response_format"] = {"type": "json_object"}
 
     t0 = time.time()
@@ -634,7 +638,7 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
         body["stream"] = True
         try:
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=g.TIMEOUT) as r:
+            with urllib.request.urlopen(req, timeout=req_timeout) as r:
                 chunks, usage_obj = [], {}
                 for raw in r:
                     ln = raw.decode("utf-8", "ignore").strip()
@@ -670,14 +674,14 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
         except Exception:
             body.pop("stream", None)
 
-    code, data = _http_json(url, headers, body, timeout=g.TIMEOUT)
+    code, data = _http_json(url, headers, body, timeout=req_timeout)
     secs = time.time() - t0
     if code == 400 and ("response_format" in body or "tools" in body):
         body.pop("response_format", None)
         body.pop("tools", None)
         body.pop("tool_choice", None)
         t0 = time.time()
-        code, data = _http_json(url, headers, body, timeout=g.TIMEOUT)
+        code, data = _http_json(url, headers, body, timeout=req_timeout)
         secs = time.time() - t0
 
     if code != 200:

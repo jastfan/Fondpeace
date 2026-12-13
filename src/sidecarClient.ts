@@ -188,7 +188,7 @@ export class SidecarClient extends vscode.Disposable {
       }
     });
 
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 100; i++) {
       await new Promise((r) => setTimeout(r, 200));
       if (exitedEarly) {
         throw new Error(`Python sidecar exited before becoming ready: ${stderrTail || "unknown error"}`);

@@ -95,7 +95,7 @@ export async function runInlineEdit(
             provider,
             pin_model: model,
           },
-          45000
+          180000
         )
     );
   } catch (err) {

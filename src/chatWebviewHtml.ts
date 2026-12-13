@@ -942,7 +942,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const models = found ? (found.fast_models || []) : [];
     const effective = (chosen === "auto" && models.length) ? models[0] : chosen;
     const noTools = new Set(found && Array.isArray(found.no_tools_models) ? found.no_tools_models : []);
-    const isSmall = /(?:^|[-_/])(?:0\.5|1|1\.5|1\.7|2|3|4)b(?:[-_/:]|$)/i.test(effective);
+    const isSmall = /(?:^|[-_/:])(?:0\.5|1|1\.5|1\.7|2|3|4)b(?:[-_/:]|$)/i.test(effective);
     const noToolsMatch = noTools.has(effective);
     const weakProvider = pid === "pollinations";
 

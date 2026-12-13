@@ -129,9 +129,19 @@ class WebRuntime:
         self.pending_tools = {}
         self.vscode_tools = os.environ.get("HELLOGEMINI_VSCODE_TOOLS") == "1"
         self.hooks = WebHooks(self)
-        g.setup()
+        if g.ENV_KEYS and not g.STATE["models"]:
+            g.STATE["models"] = list(g.PREFERRED_MODELS)
         providers.refresh_providers(check_local=True)
-        threading.Thread(target=self._sync_openrouter_bg, daemon=True).start()
+        threading.Thread(target=self._bg_init, daemon=True).start()
+
+    def _bg_init(self):
+        try:
+            g.setup()
+            providers.refresh_providers(check_local=False)
+            self.broadcast("providers_updated", {"providers": providers.list_providers_status()})
+        except Exception:
+            pass
+        self._sync_openrouter_bg()
 
     def _sync_openrouter_bg(self):
         try:

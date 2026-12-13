@@ -119,6 +119,7 @@ STATE = {"ready": False, "keys": [], "models": [], "busy": {}, "quota": {}, "quo
          "dead": set(), "times": [], "model_times": {}, "ignored_by": {}, "rr": 0,
          "usage": {"calls": 0, "prompt": 0, "output": 0, "thoughts": 0, "cached": 0, "last": {}}}
 _LOCK = threading.Lock()
+_SETUP_LOCK = threading.Lock()
 
 # ---------- .env (collects EVERY api key, duplicates allowed) ----------
 ENV_KEYS = []
@@ -319,41 +320,44 @@ def _check_key(k):
 
 
 def setup():
-    if STATE["ready"]:
-        return
-    no_dotenv = os.environ.get("HELLOGEMINI_NO_DOTENV") == "1"
-    keys = [{"key": key, "label": f"key{i}" if no_dotenv else f"key{i} …{key[-4:]}", "mode": None, "ok": None,
-             "status": 0, "why": "", "models": []} for i, key in enumerate(ENV_KEYS, 1)]
-    ths = [threading.Thread(target=_check_key, args=(k,), daemon=True) for k in keys]
-    for t in ths:
-        t.start()
-    for t in ths:
-        t.join(timeout=20)
-    STATE["keys"] = keys
-    cache = load_cache()
-    cached_times = cache.get("times") or []
-    cached_model = cache.get("model")
-    cached_fast = bool(cached_model and cached_times and (sum(cached_times) / len(cached_times)) <= 8.0)
-    STATE["times"] = cached_times if cached_fast else []
-    STATE["model_times"] = dict(cache.get("model_times") or {})
-    found = []
-    pref_idx = {name: i for i, name in enumerate(PREFERRED_MODELS)}
-    for k in keys:
-        for m in k["models"]:
-            if m not in found:
-                found.append(m)
-    found.sort(key=lambda m: (0, pref_idx[m]) if m in pref_idx else (1, 0))
-    pinned = os.environ.get("GEMINI_MODEL", "").strip()
-    models = []
-    if pinned:
-        models = [m.strip() for m in re.split(r"[,;]", pinned) if m.strip()]
-    else:
-        lead = [cached_model] if (cached_fast and (cached_model in found or not found)) else []
-        for m in lead + found + FALLBACK_MODELS:
-            if m and m not in models:
-                models.append(m)
-    STATE["models"] = models
-    STATE["ready"] = True
+    with _SETUP_LOCK:
+        if STATE["ready"]:
+            return
+        if not STATE["models"] and ENV_KEYS:
+            STATE["models"] = list(PREFERRED_MODELS)
+        no_dotenv = os.environ.get("HELLOGEMINI_NO_DOTENV") == "1"
+        keys = [{"key": key, "label": f"key{i}" if no_dotenv else f"key{i} …{key[-4:]}", "mode": None, "ok": None,
+                 "status": 0, "why": "", "models": []} for i, key in enumerate(ENV_KEYS, 1)]
+        ths = [threading.Thread(target=_check_key, args=(k,), daemon=True) for k in keys]
+        for t in ths:
+            t.start()
+        for t in ths:
+            t.join(timeout=8)
+        STATE["keys"] = keys
+        cache = load_cache()
+        cached_times = cache.get("times") or []
+        cached_model = cache.get("model")
+        cached_fast = bool(cached_model and cached_times and (sum(cached_times) / len(cached_times)) <= 8.0)
+        STATE["times"] = cached_times if cached_fast else []
+        STATE["model_times"] = dict(cache.get("model_times") or {})
+        found = []
+        pref_idx = {name: i for i, name in enumerate(PREFERRED_MODELS)}
+        for k in keys:
+            for m in k["models"]:
+                if m not in found:
+                    found.append(m)
+        found.sort(key=lambda m: (0, pref_idx[m]) if m in pref_idx else (1, 0))
+        pinned = os.environ.get("GEMINI_MODEL", "").strip()
+        models = []
+        if pinned:
+            models = [m.strip() for m in re.split(r"[,;]", pinned) if m.strip()]
+        else:
+            lead = [cached_model] if (cached_fast and (cached_model in found or not found)) else []
+            for m in lead + found + FALLBACK_MODELS:
+                if m and m not in models:
+                    models.append(m)
+        STATE["models"] = models
+        STATE["ready"] = True
 
 
 def usable_keys():
