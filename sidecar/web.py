@@ -24,6 +24,32 @@ class WebHooks(agent.AgentHooks):
     def __init__(self, runtime):
         self.rt = runtime
 
+    @property
+    def has_vscode_tools(self):
+        return bool(self.rt.vscode_tools)
+
+    def vscode_tool_call(self, kind, args=None):
+        if not self.rt.vscode_tools:
+            return None
+        if self.rt.stop_event.is_set():
+            return "user cancelled / task stopped"
+        cid = uuid.uuid4().hex[:12]
+        ev = threading.Event()
+        entry = {"id": cid, "kind": kind, "args": args or {}, "event": ev, "ok": False, "result": None, "error": None}
+        with self.rt.lock:
+            self.rt.pending_tools[cid] = entry
+        self.rt.broadcast("vscode_tool_request", {"id": cid, "kind": kind, "args": args or {}})
+        while not ev.wait(timeout=0.35):
+            if self.rt.stop_event.is_set():
+                break
+        with self.rt.lock:
+            self.rt.pending_tools.pop(cid, None)
+            if self.rt.stop_event.is_set():
+                return "user ne mana kiya"
+            if entry["ok"]:
+                return entry["result"]
+            return entry["error"] or "ERROR: VS Code tool failed"
+
     def emit(self, event, data=None):
         if event == "task_finished":
             with self.rt.lock:
@@ -100,6 +126,8 @@ class WebRuntime:
         self.events = []
         self.seq = 0
         self.pending = {}
+        self.pending_tools = {}
+        self.vscode_tools = os.environ.get("HELLOGEMINI_VSCODE_TOOLS") == "1"
         self.hooks = WebHooks(self)
         g.setup()
         providers.refresh_providers(check_local=True)
@@ -205,6 +233,10 @@ class WebRuntime:
                     for aid, entry in list(self.pending.items()):
                         entry["decision"] = "no"
                         entry["event"].set()
+                    for cid, t_entry in list(self.pending_tools.items()):
+                        t_entry["ok"] = False
+                        t_entry["error"] = "ERROR: task finished/stopped"
+                        t_entry["event"].set()
 
         threading.Thread(target=_worker, daemon=True).start()
         return True, "started"
@@ -221,12 +253,27 @@ class WebRuntime:
             entry["event"].set()
             return True
 
+    def resolve_tool_result(self, cid, ok, result=None, error=None):
+        with self.lock:
+            entry = self.pending_tools.get(cid)
+            if not entry:
+                return False
+            entry["ok"] = bool(ok)
+            entry["result"] = result
+            entry["error"] = error
+            entry["event"].set()
+            return True
+
     def stop_task(self):
         self.stop_event.set()
         with self.lock:
             for entry in self.pending.values():
                 entry["decision"] = "no"
                 entry["event"].set()
+            for t_entry in self.pending_tools.values():
+                t_entry["ok"] = False
+                t_entry["error"] = "user ne mana kiya"
+                t_entry["event"].set()
         self.broadcast("info", {"message": "Stop signal bhej diya gaya hai..."})
 
     def health_payload(self):
@@ -544,6 +591,15 @@ def make_handler(rt):
                 self._send_json(200 if ok else 404, {"ok": ok})
                 return
 
+            if path == "/api/tool_result":
+                cid = str(body.get("id") or "")
+                ok = bool(body.get("ok", True))
+                res = body.get("result")
+                err = body.get("error")
+                found = rt.resolve_tool_result(cid, ok, result=res, error=err)
+                self._send_json(200 if found else 404, {"ok": found})
+                return
+
             if path == "/api/stop":
                 rt.stop_task()
                 self._send_json(200, {"ok": True})
@@ -713,13 +769,22 @@ def make_handler(rt):
                 if not rel or not inst:
                     self._send_json(400, {"error": "path and instruction required"})
                     return
+                st_inline = dict(rt.state)
+                if body.get("provider"):
+                    pv = str(body["provider"]).strip().lower()
+                    st_inline["provider"] = pv if (pv == "auto" or pv in providers.PROVIDER_SPECS) else "auto"
+                if body.get("pin_model"):
+                    pm = str(body["pin_model"]).strip()
+                    st_inline["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
                 res = agent.inline_edit(
                     rel, inst,
                     selected_text=str(body.get("selected_text") or ""),
                     start_line=body.get("start_line"),
                     end_line=body.get("end_line"),
+                    cursor_line=body.get("cursor_line"),
+                    file_content=body.get("file_content"),
                     apply_change=bool(body.get("apply")),
-                    root=rt.root, state=rt.state, hooks=rt.hooks,
+                    root=rt.root, state=st_inline, hooks=rt.hooks,
                 )
                 self._send_json(200 if res.get("ok") else 400, res)
                 return

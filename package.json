@@ -1,8 +1,8 @@
 {
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
-  "description": "Right-side AI chat panel powered by bundled HelloGemini Python sidecar (SSE + SecretStorage)",
-  "version": "0.1.1",
+  "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
+  "version": "0.2.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "engines": {
@@ -21,7 +21,10 @@
     "onCommand:hellogemini.clearApiKeys",
     "onCommand:hellogemini.newChat",
     "onCommand:hellogemini.restartSidecar",
-    "onCommand:hellogemini.showLogs"
+    "onCommand:hellogemini.showLogs",
+    "onCommand:hellogemini.inlineEdit",
+    "onCommand:hellogemini.applyDiff",
+    "onCommand:hellogemini.rejectDiff"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -76,6 +79,21 @@
       {
         "command": "hellogemini.showLogs",
         "title": "HelloGemini: Show Sidecar Output"
+      },
+      {
+        "command": "hellogemini.inlineEdit",
+        "title": "HelloGemini: Inline Edit (Ctrl+K)",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "hellogemini.applyDiff",
+        "title": "HelloGemini: Apply Diff",
+        "icon": "$(check)"
+      },
+      {
+        "command": "hellogemini.rejectDiff",
+        "title": "HelloGemini: Reject Diff",
+        "icon": "$(close)"
       }
     ],
     "menus": {
@@ -95,12 +113,36 @@
           "when": "view == hellogemini.chatView",
           "group": "navigation@3"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "hellogemini.applyDiff",
+          "when": "resourceScheme == hellogemini-diff || (isInDiffEditor && hellogemini.hasPendingDiff)",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hellogemini.rejectDiff",
+          "when": "resourceScheme == hellogemini-diff || (isInDiffEditor && hellogemini.hasPendingDiff)",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hellogemini.inlineEdit",
+          "when": "editorTextFocus && !editorReadonly",
+          "group": "1_modification@1"
+        }
       ]
     },
     "keybindings": [
       {
         "command": "hellogemini.openChat",
         "key": "ctrl+alt+l"
+      },
+      {
+        "command": "hellogemini.inlineEdit",
+        "key": "ctrl+k",
+        "when": "editorTextFocus && !editorReadonly"
       }
     ],
     "configuration": {
@@ -110,6 +152,16 @@
           "type": "string",
           "default": "",
           "description": "Optional path to Python 3 executable for the bundled sidecar."
+        },
+        "hellogemini.defaultMode": {
+          "type": "string",
+          "default": "agent",
+          "enum": [
+            "agent",
+            "plan",
+            "ask"
+          ],
+          "description": "Default mode selected in the HelloGemini panel (Agent, Plan, or Ask)."
         },
         "hellogemini.defaultProvider": {
           "type": "string",

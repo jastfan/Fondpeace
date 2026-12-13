@@ -158,11 +158,16 @@ AGENT_TOOLS = [
 
 # ---------- Hooks (shared engine for CLI & Web UI) ----------
 class AgentHooks:
+    has_vscode_tools = False
+
     def emit(self, event, data=None):
         pass
 
     def confirm(self, kind, title, details="", allow_all=True, force_manual=False, session=None):
         return False
+
+    def vscode_tool_call(self, kind, args=None):
+        return None
 
     def is_cancelled(self):
         return False
@@ -633,6 +638,10 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "list":
         sub = a.get("dir") or "."
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("list", {"dir": sub})
+            if res_vc is not None:
+                return res_vc
         rows = []
         for rel in iter_files(sub, root=base_root):
             full = os.path.join(base_root, rel)
@@ -654,6 +663,10 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'search' ke liye 'text' chahiye"
         use_rx = bool(a.get("regex"))
         sub = a.get("path") or "."
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("search", {"text": q, "regex": use_rx, "path": sub})
+            if res_vc is not None:
+                return res_vc
         rx = None
         if use_rx:
             try:
@@ -675,11 +688,26 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "outline":
         if not a.get("path"):
             return "ERROR: 'outline' ke liye 'path' chahiye"
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("outline", {"path": a["path"]})
+            if res_vc is not None:
+                return res_vc
         return outline_file(a["path"], root=base_root)
 
     if kind == "read":
         if not a.get("path"):
             return "ERROR: 'read' ke liye 'path' chahiye"
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("read", {
+                "path": a["path"], "start": a.get("start"), "end": a.get("end"), "max_lines": READ_MAX_LINES
+            })
+            if res_vc is not None:
+                if not str(res_vc).startswith("ERROR:") and session is not None:
+                    try:
+                        session["read_files"].add(rel_path(safe(a["path"], root=base_root), root=base_root))
+                    except Exception:
+                        session["read_files"].add(str(a["path"]))
+                return res_vc
         txt = read_raw(a["path"], root=base_root).replace("\r\n", "\n")
         all_lines = txt.splitlines()
         total = len(all_lines)
@@ -702,6 +730,8 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "write":
         if not a.get("path") or "content" not in a:
             return "ERROR: 'write' ke liye 'path' aur 'content' dono chahiye"
+        if getattr(hooks, "has_vscode_tools", False):
+            return _vscode_propose_write(a["path"], str(a["content"]), session=session, hooks=hooks, root=base_root)
         return save_file(a["path"], str(a["content"]), session=session, hooks=hooks, root=base_root)
 
     if kind == "edit":
@@ -715,7 +745,12 @@ def tool(a, session=None, hooks=None, read_only=False):
             hunks = [{"find": a["find"], "replace": a["replace"]}]
         if not isinstance(hunks, list):
             return "ERROR: 'edits' list honi chahiye"
-        work = read_raw(path, root=base_root)
+        if getattr(hooks, "has_vscode_tools", False):
+            work = hooks.vscode_tool_call("read_raw", {"path": path, "allow_missing": False})
+            if isinstance(work, str) and work.startswith("ERROR:"):
+                return work
+        else:
+            work = read_raw(path, root=base_root)
         for idx, h in enumerate(hunks, 1):
             if not isinstance(h, dict) or "find" not in h or "replace" not in h:
                 return f"ERROR: hunk #{idx} me 'find' aur 'replace' dono chahiye"
@@ -723,6 +758,8 @@ def tool(a, session=None, hooks=None, read_only=False):
             if err:
                 return f"ERROR hunk #{idx}: {err}"
             work = updated
+        if getattr(hooks, "has_vscode_tools", False):
+            return _vscode_propose_write(path, work, session=session, hooks=hooks, root=base_root)
         return save_file(path, work, session=session, hooks=hooks, root=base_root)
 
     if kind == "delete":
@@ -730,6 +767,11 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'delete' ke liye 'path' chahiye"
         full = safe(a["path"], root=base_root)
         rel = rel_path(full, root=base_root)
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("delete", {"path": rel})
+            if not str(res_vc).startswith("ERROR:") and res_vc != "user ne mana kiya" and session is not None:
+                session["edited"].add(rel)
+            return res_vc
         if not os.path.isfile(full):
             return f"ERROR: file nahi mili: {rel}"
         if not hooks.confirm("delete", f"File delete karun ({rel})?", details=rel, allow_all=False, force_manual=True, session=session):
@@ -758,6 +800,11 @@ def tool(a, session=None, hooks=None, read_only=False):
         risk = is_risky_command(cmd)
         if risk:
             hooks.emit("risk", {"command": cmd})
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("run", {"command": cmd, "risky": bool(risk)})
+            if session is not None and not str(res_vc).startswith("ERROR:") and res_vc != "user ne mana kiya":
+                session["last_run"] = f"`{cmd}` -> executed in VS Code Terminal"
+            return _clip_text(str(res_vc))
         if not hooks.confirm("run", f"Command chalaun: {cmd}", details=cmd, allow_all=False, force_manual=bool(risk), session=session):
             return "user ne mana kiya"
         try:
@@ -837,6 +884,42 @@ def tool(a, session=None, hooks=None, read_only=False):
         return McpManager(base_root).call_tool(srv, tname, a.get("args") or {})
 
     return "unknown action"
+
+
+def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
+    """Validate proposed write/edit in memory and delegate diff approval + WorkspaceEdit to VS Code."""
+    base_root = root or (session["root"] if session else ROOT)
+    full = safe(path, root=base_root)
+    rel = rel_path(full, root=base_root)
+    old_raw = hooks.vscode_tool_call("read_raw", {"path": rel, "allow_missing": True})
+    if isinstance(old_raw, str) and old_raw.startswith("ERROR:"):
+        return old_raw
+    existed = old_raw is not None and old_raw != "__HELLOGEMINI_FILE_NOT_FOUND__"
+    old_norm = (old_raw or "").replace("\r\n", "\n") if existed else ""
+    new_norm = str(new_text).replace("\r\n", "\n")
+    if existed and old_norm == new_norm:
+        return "koi change nahi tha (file pehle se same hai)"
+    probs = g.check_syntax_text(rel, new_norm)
+    if probs:
+        return "ERROR: proposed edit me syntax error hai (fix before proposing diff):\n- " + "\n- ".join(probs)
+    diff = list(difflib.unified_diff(old_norm.splitlines(), new_norm.splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
+    diff_text = "\n".join(diff[:160])
+    add = sum(1 for d in diff if d.startswith("+") and not d.startswith("+++"))
+    rem = sum(1 for d in diff if d.startswith("-") and not d.startswith("---"))
+    res_vc = hooks.vscode_tool_call("write_with_diff", {
+        "path": rel,
+        "old_content": old_norm,
+        "new_content": new_norm,
+        "diff_text": diff_text,
+        "add": add,
+        "rem": rem,
+        "is_new": not existed,
+    })
+    if isinstance(res_vc, str) and not res_vc.startswith("ERROR:") and res_vc != "user ne mana kiya":
+        if session is not None:
+            session["edited"].add(rel)
+            session.setdefault("task_diffs", []).append(diff_text)
+    return str(res_vc)
 
 
 # ---------- Git Checkpoints & Undo ----------
@@ -1136,7 +1219,9 @@ def run_worktree_coder(goal, apply_changes=False, root=None, hooks=None, provide
 def verify_before_done(task, done_msg, session, root=None, hooks=None, provider="auto"):
     base_root = root or ROOT
     git_diff = ""
-    if os.path.isdir(os.path.join(base_root, ".git")) and shutil.which("git"):
+    if session.get("task_diffs"):
+        git_diff = _clip_text("\n\n".join(session["task_diffs"]), 7000)
+    elif os.path.isdir(os.path.join(base_root, ".git")) and shutil.which("git"):
         r = subprocess.run(["git", "diff"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=15)
         git_diff = _clip_text(r.stdout.strip(), 7000)
     new_previews = []
@@ -1207,26 +1292,36 @@ def expand_at_mentions(task, root=None):
     return "\n\n".join(refs)
 
 
-def inline_edit(path, instruction, selected_text="", start_line=None, end_line=None, apply_change=False, root=None, state=None, hooks=None):
+def inline_edit(path, instruction, selected_text="", start_line=None, end_line=None, cursor_line=None, file_content=None, apply_change=False, root=None, state=None, hooks=None):
     """Cursor Cmd+K style inline AI code edit for a file or selected lines."""
     base_root = root or ROOT
     st = state or {}
     full = safe(path, root=base_root)
-    if not os.path.isfile(full):
-        return {"ok": False, "error": f"file not found: {path}"}
-    raw = read_raw(path, root=base_root).replace("\r\n", "\n")
+    if file_content is not None:
+        raw = str(file_content).replace("\r\n", "\n")
+    else:
+        if not os.path.isfile(full):
+            return {"ok": False, "error": f"file not found: {path}"}
+        raw = read_raw(path, root=base_root).replace("\r\n", "\n")
     lines = raw.splitlines()
-    if selected_text and selected_text.replace("\r\n", "\n") in raw:
-        target_block = selected_text.replace("\r\n", "\n")
-    elif start_line and end_line:
+    sel_norm = str(selected_text or "").replace("\r\n", "\n")
+    if sel_norm and sel_norm in raw:
+        target_block = sel_norm
+    elif start_line and end_line and lines:
         s = max(1, int(start_line))
         e = min(len(lines), max(s, int(end_line)))
+        target_block = "\n".join(lines[s - 1:e])
+    elif cursor_line and lines:
+        c = max(1, min(len(lines), int(cursor_line)))
+        s = max(1, c - 2)
+        e = min(len(lines), c + 2)
         target_block = "\n".join(lines[s - 1:e])
     else:
         target_block = raw
     numbered = "\n".join(f"{i:>4} | {ln}" for i, ln in enumerate(lines[:350], 1))
+    cursor_hint = f"\nCURSOR LINE: {cursor_line}" if cursor_line else ""
     prompt = (
-        f"FILE: {path}\nINSTRUCTION: {instruction}\n\n"
+        f"FILE: {path}{cursor_hint}\nINSTRUCTION: {instruction}\n\n"
         f"TARGET BLOCK TO REPLACE:\n```\n{target_block}\n```\n\n"
         f"FILE CONTEXT:\n{numbered}\n\n"
         'Reply ONLY JSON: {"replace": "exact new code replacing TARGET BLOCK", "explanation": "short summary"}'
@@ -1242,7 +1337,7 @@ def inline_edit(path, instruction, selected_text="", start_line=None, end_line=N
     )
     obj = g.parse_json(txt) if txt else None
     if not isinstance(obj, dict) or "replace" not in obj:
-        return {"ok": False, "error": "Model did not return valid replacement JSON"}
+        return {"ok": False, "error": providers.last_error() or "Model did not return valid replacement JSON"}
     rep = str(obj["replace"]).replace("\r\n", "\n")
     if target_block == raw:
         new_raw = rep
@@ -1251,15 +1346,23 @@ def inline_edit(path, instruction, selected_text="", start_line=None, end_line=N
         if err:
             return {"ok": False, "error": err}
     diff = "\n".join(difflib.unified_diff(raw.splitlines(), new_raw.splitlines(), f"a/{path}", f"b/{path}", lineterm=""))
+    rel = rel_path(full, root=base_root)
+    syntax_probs = g.check_syntax_text(rel, new_raw)
     applied_msg = None
     if apply_change:
+        if syntax_probs:
+            return {"ok": False, "error": "Syntax error in generated edit: " + "; ".join(syntax_probs), "diff": diff}
         class _Auto(AgentHooks):
             def confirm(self, *a, **kw):
                 return True
         applied_msg = save_file(path, new_raw, hooks=_Auto(), root=base_root)
         if applied_msg.startswith("ERROR:"):
             return {"ok": False, "error": applied_msg, "diff": diff}
-    return {"ok": True, "path": path, "explanation": obj.get("explanation", ""), "diff": diff, "new_content": new_raw, "applied": bool(apply_change), "message": applied_msg}
+    return {
+        "ok": True, "path": rel, "explanation": obj.get("explanation", ""),
+        "diff": diff, "new_content": new_raw, "applied": bool(apply_change),
+        "message": applied_msg, "syntax_errors": syntax_probs,
+    }
 
 
 # ---------- Main Agent Task Loop (CLI + Web UI) ----------
@@ -1269,13 +1372,13 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     mode = str(state.get("mode") or "agent").strip().lower()
     if mode not in ("agent", "plan", "ask"):
         mode = "agent"
-    if mode == "agent":
+    if mode == "agent" and not getattr(hooks, "has_vscode_tools", False):
         checkpoint(task, root=base_root, hooks=hooks)
     t0 = time.time()
     at_context = expand_at_mentions(task, root=base_root)
     temp = float(state.get("temperature", 0.2))
     max_out = int(state.get("max_out") or 8192)
-    chunk_cb = (lambda ch: hooks.emit("token_chunk", {"text": ch})) if getattr(hooks, "stream_tokens", False) else None
+    chunk_cb = (lambda ch: hooks.emit("token_chunk", {"text": ch})) if (mode == "ask" and getattr(hooks, "stream_tokens", False)) else None
 
     if mode == "ask":
         history.append(f"USER: {task}")
@@ -1315,6 +1418,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "last_run": "",
         "auto_writes": bool(state.get("auto_writes")),
         "verified_once": False,
+        "task_diffs": [],
     }
     audit = [{"ts": time.time(), "event": "task_start", "task": task}]
     history.append(f"USER: {task}")
@@ -1352,7 +1456,10 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         hooks.emit("thinking", {"step": step, "max_steps": max_steps, "tier": use_tier, "provider": use_prov, "mode": mode})
         text = providers.call_llm(full_prompt, sys_prompt, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"), tools=use_tools, on_chunk=chunk_cb, temperature=temp, max_out=max_out, images=(images if step == 1 else None))
         if not text:
+            err_detail = providers.last_error() or "LLM reply nahi mila"
+            hooks.emit("error", {"message": err_detail})
             result_summary["status"] = "api_error"
+            result_summary["message"] = err_detail
             break
 
         u = g.last_usage()
@@ -1456,7 +1563,13 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                     break
 
         if done_hit is not None:
-            hooks.emit("done", {"message": done_hit["message"], "verified": done_hit["verified"], "edited": sorted(session["edited"])})
+            hooks.emit("done", {
+                "message": done_hit["message"],
+                "verified": done_hit["verified"],
+                "edited": sorted(session["edited"]),
+                "provider": (u or {}).get("provider", state.get("provider", "auto")),
+                "model": (u or {}).get("model", ""),
+            })
             print(f"\n🤖 {done_hit['message']}")
             result_summary["status"] = "done"
             result_summary["message"] = done_hit["message"]

@@ -1,7 +1,10 @@
 import * as vscode from "vscode";
 import { ChatViewProvider } from "./chatViewProvider";
+import { DIFF_SCHEME, DiffManager } from "./diffManager";
+import { runInlineEdit } from "./inlineEdit";
 import { SecretManager } from "./secrets";
 import { resolveSidecarScript, SidecarClient } from "./sidecarClient";
+import { VscodeToolHost } from "./vscodeTools";
 
 let sidecarRef: SidecarClient | null = null;
 
@@ -11,12 +14,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const secretManager = new SecretManager(context.secrets);
   const sidecar = new SidecarClient(context, secretManager, output);
+  const diffManager = new DiffManager(output);
+  const toolHost = new VscodeToolHost(sidecar, diffManager);
   sidecarRef = sidecar;
 
-  const chatProvider = new ChatViewProvider(secretManager, sidecar);
+  const chatProvider = new ChatViewProvider(secretManager, sidecar, toolHost, diffManager);
   context.subscriptions.push(
     output,
     sidecar,
+    diffManager,
+    toolHost,
+    vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffManager),
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, chatProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     })
@@ -44,6 +52,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("hellogemini.openChat", () => chatProvider.openPanel()),
     vscode.commands.registerCommand("hellogemini.newChat", () => chatProvider.newChat()),
     vscode.commands.registerCommand("hellogemini.showLogs", () => output.show(true)),
+    vscode.commands.registerCommand("hellogemini.inlineEdit", () =>
+      runInlineEdit(sidecar, diffManager, toolHost, () => chatProvider.getSelectedProviderAndModel())
+    ),
+    vscode.commands.registerCommand("hellogemini.applyDiff", (uri?: vscode.Uri) => diffManager.applyDiff(uri)),
+    vscode.commands.registerCommand("hellogemini.rejectDiff", (uri?: vscode.Uri) => diffManager.rejectDiff(uri)),
     vscode.commands.registerCommand("hellogemini.setApiKey", async () => {
       const changed = await secretManager.promptAndSetKey();
       if (changed) {

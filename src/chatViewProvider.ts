@@ -1,23 +1,62 @@
 import * as crypto from "node:crypto";
 import * as vscode from "vscode";
 import { getChatWebviewHtml } from "./chatWebviewHtml";
+import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
 import { SidecarClient, SidecarHealth } from "./sidecarClient";
+import { VscodeToolHost } from "./vscodeTools";
+
+export type AgentMode = "agent" | "plan" | "ask";
 
 export class ChatViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = "hellogemini.chatView";
   private view?: vscode.WebviewView;
+  private selectedProvider: string;
+  private selectedModel = "auto";
+  private selectedMode: AgentMode;
 
   constructor(
     private readonly secretManager: SecretManager,
-    private readonly sidecar: SidecarClient
+    private readonly sidecar: SidecarClient,
+    private readonly toolHost: VscodeToolHost,
+    private readonly diffManager: DiffManager
   ) {
+    const cfg = vscode.workspace.getConfiguration("hellogemini");
+    this.selectedProvider = cfg.get<string>("defaultProvider", "lmstudio") || "lmstudio";
+    const m = cfg.get<string>("defaultMode", "agent");
+    this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
+
     this.sidecar.onSseEvent((evt) => {
+      if (evt.type === "vscode_tool_request") {
+        const d = evt.data || {};
+        const cid = String(d.id || "");
+        const kind = String(d.kind || "");
+        const args = (d.args && typeof d.args === "object" ? d.args : {}) as Record<string, unknown>;
+        if (cid && kind) {
+          void this.toolHost.handleToolRequest(cid, kind, args);
+        }
+        return;
+      }
       this.post({ type: "sse", event: evt });
     });
+
     this.sidecar.onStatusChanged((st) => {
+      if (st.status === "offline" || st.status === "error") {
+        this.toolHost.cancelAllPending();
+      }
       this.post({ type: "status", ...st });
     });
+
+    this.toolHost.onCardEvent((payload) => {
+      this.post(payload);
+    });
+  }
+
+  getSelectedProviderAndModel(): { provider: string; model: string } {
+    return {
+      provider: this.selectedProvider || "lmstudio",
+      model: this.selectedModel || "auto",
+    };
   }
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
@@ -27,8 +66,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     };
 
     const nonce = crypto.randomBytes(16).toString("hex");
-    const defaultProvider = vscode.workspace.getConfiguration("hellogemini").get<string>("defaultProvider", "lmstudio");
-    webviewView.webview.html = getChatWebviewHtml(nonce, defaultProvider);
+    webviewView.webview.html = getChatWebviewHtml(nonce, this.selectedProvider, this.selectedMode);
 
     webviewView.webview.onDidReceiveMessage((msg) => {
       void this.handleMessage(msg);
@@ -49,6 +87,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   }
 
   async newChat(): Promise<void> {
+    this.toolHost.cancelAllPending();
     try {
       await this.sidecar.request("POST", "/api/chat/new", {});
     } catch (err) {
@@ -73,6 +112,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         providers: health.providers || [],
         keyStatus,
         endpoints,
+        mode: this.selectedMode,
       });
     } catch (err) {
       this.post({
@@ -92,15 +132,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
     if (t === "sendChat") {
       const text = String(msg.text || "").trim();
-      const provider = String(msg.provider || "lmstudio").trim();
+      const provider = String(msg.provider || this.selectedProvider || "lmstudio").trim();
       const model = String(msg.model || "auto").trim();
+      const modeRaw = String(msg.mode || this.selectedMode || "agent").trim().toLowerCase();
+      const mode: AgentMode = modeRaw === "plan" || modeRaw === "ask" ? modeRaw : "agent";
       if (!text) return;
+
+      this.selectedProvider = provider;
+      this.selectedModel = model;
+      this.selectedMode = mode;
+
       try {
         await this.sidecar.request("POST", "/api/task", {
           task: text,
-          mode: "ask",
+          mode,
           provider,
           pin_model: model,
+          auto_writes: false,
         });
       } catch (err) {
         this.post({
@@ -112,10 +160,25 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "stopChat") {
+      this.toolHost.cancelAllPending();
       try {
         await this.sidecar.request("POST", "/api/stop", {});
       } catch {
         // Ignore
+      }
+      return;
+    }
+
+    if (t === "cardAction") {
+      const id = String(msg.id || "").trim();
+      const action = String(msg.action || "").trim();
+      if (!id) return;
+      if (action === "openDiff") {
+        await this.diffManager.openDiffById(id);
+      } else if (action === "approve") {
+        await this.toolHost.resolveDecision(id, true);
+      } else if (action === "reject") {
+        await this.toolHost.resolveDecision(id, false);
       }
       return;
     }
@@ -139,14 +202,33 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       return;
     }
 
+    if (t === "selectMode") {
+      const m = String(msg.mode || "agent").trim().toLowerCase();
+      this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
+      await vscode.workspace.getConfiguration("hellogemini").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
+      try {
+        await this.sidecar.request("POST", "/api/settings", { mode: this.selectedMode });
+      } catch {
+        // Ignore if offline
+      }
+      return;
+    }
+
     if (t === "selectProvider") {
       const provider = String(msg.provider || "lmstudio");
+      this.selectedProvider = provider;
+      this.selectedModel = "auto";
       await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { provider });
       } catch {
         // Ignore if offline
       }
+      return;
+    }
+
+    if (t === "selectModel") {
+      this.selectedModel = String(msg.model || "auto");
       return;
     }
 

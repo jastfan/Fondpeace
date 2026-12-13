@@ -138,6 +138,7 @@ export class SidecarClient extends vscode.Disposable {
       HELLOGEMINI_STATE_DIR: stateDir,
       HELLOGEMINI_NO_DOTENV: "1",
       HELLOGEMINI_NO_DOTENV_WRITE: "1",
+      HELLOGEMINI_VSCODE_TOOLS: "1",
     };
     for (const k of unset) {
       delete childEnv[k];

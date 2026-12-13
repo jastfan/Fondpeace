@@ -1,0 +1,565 @@
+import * as path from "node:path";
+import * as vscode from "vscode";
+import { DiffManager } from "./diffManager";
+import { SidecarClient } from "./sidecarClient";
+
+const EXCLUDE_GLOB = "**/{node_modules,.git,__pycache__,.venv,dist,build,.ai_backup,.agent_logs,.next,.cache}/**";
+
+export interface ApprovalCardPayload {
+  id: string;
+  kind: "file_write" | "file_create" | "delete" | "run" | "inline_edit";
+  title: string;
+  path?: string;
+  command?: string;
+  cwd?: string;
+  risky?: boolean;
+  add?: number;
+  rem?: number;
+  diffText?: string;
+  status: "pending" | "applied" | "approved" | "running" | "done" | "rejected" | "error";
+  output?: string;
+  exitCode?: number;
+}
+
+function stripTerminalControlChars(raw: string): string {
+  return raw
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+}
+
+function isSecretRelPath(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, "/");
+  const base = path.posix.basename(norm).toLowerCase();
+  if (base === ".env" || base.startsWith(".env.")) return true;
+  if (base.endsWith(".pem") || base.endsWith(".key") || base === "id_rsa" || base === "id_ed25519") return true;
+  return false;
+}
+
+function symbolKindName(kind: vscode.SymbolKind): string {
+  switch (kind) {
+    case vscode.SymbolKind.Class: return "class";
+    case vscode.SymbolKind.Function: return "def";
+    case vscode.SymbolKind.Method: return "method";
+    case vscode.SymbolKind.Interface: return "interface";
+    case vscode.SymbolKind.Variable: return "var";
+    case vscode.SymbolKind.Constant: return "const";
+    case vscode.SymbolKind.Module: return "module";
+    case vscode.SymbolKind.Constructor: return "ctor";
+    default: return "sym";
+  }
+}
+
+function flattenSymbols(syms: vscode.DocumentSymbol[], out: string[], depth = 0): void {
+  const indent = "  ".repeat(depth);
+  for (const s of syms) {
+    const start = s.range.start.line + 1;
+    const end = s.range.end.line + 1;
+    out.push(`${indent}L${start}-${end}: ${symbolKindName(s.kind)} ${s.name}`);
+    if (s.children && s.children.length > 0) {
+      flattenSymbols(s.children, out, depth + 1);
+    }
+  }
+}
+
+export class VscodeToolHost implements vscode.Disposable {
+  private readonly onCardEventEmitter = new vscode.EventEmitter<{ type: "approvalCard" | "approvalCardUpdate"; card: ApprovalCardPayload }>();
+  public readonly onCardEvent = this.onCardEventEmitter.event;
+
+  private readonly pendingWaiters = new Map<string, (approved: boolean) => void>();
+  private agentTerminal: vscode.Terminal | null = null;
+  private readonly termCloseSub: vscode.Disposable;
+
+  constructor(
+    private readonly sidecar: SidecarClient,
+    private readonly diffManager: DiffManager
+  ) {
+    this.termCloseSub = vscode.window.onDidCloseTerminal((term) => {
+      if (term === this.agentTerminal) {
+        this.agentTerminal = null;
+      }
+    });
+  }
+
+  getWorkspaceRoot(): string {
+    const folders = vscode.workspace.workspaceFolders;
+    if (folders && folders.length > 0) {
+      return folders[0].uri.fsPath;
+    }
+    throw new Error("No workspace folder is open in HelloGemini Studio.");
+  }
+
+  resolveSafeUri(relOrAbs: string): { uri: vscode.Uri; rel: string; rootFs: string } {
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    const cleaned = String(relOrAbs || ".").trim();
+    const resolved = path.resolve(rootFs, cleaned);
+    const rel = path.relative(rootFs, resolved).replace(/\\/g, "/");
+    if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+      throw new Error(`Path outside workspace denied: ${relOrAbs}`);
+    }
+    const normRel = rel === "" ? "." : rel;
+    if (isSecretRelPath(normRel)) {
+      throw new Error(`Access to secret file denied: ${normRel}`);
+    }
+    return { uri: vscode.Uri.file(resolved), rel: normRel, rootFs };
+  }
+
+  private async readUtf8(uri: vscode.Uri): Promise<string> {
+    const targetFs = path.resolve(uri.fsPath);
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === "file" && path.resolve(doc.uri.fsPath) === targetFs) {
+        return doc.getText();
+      }
+    }
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    return Buffer.from(bytes).toString("utf8");
+  }
+
+  private async exists(uri: vscode.Uri): Promise<boolean> {
+    const targetFs = path.resolve(uri.fsPath);
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === "file" && path.resolve(doc.uri.fsPath) === targetFs) {
+        return true;
+      }
+    }
+    try {
+      const st = await vscode.workspace.fs.stat(uri);
+      return (st.type & vscode.FileType.File) !== 0;
+    } catch {
+      return false;
+    }
+  }
+
+  emitCard(card: ApprovalCardPayload): void {
+    this.onCardEventEmitter.fire({ type: "approvalCard", card });
+  }
+
+  updateCard(card: ApprovalCardPayload): void {
+    this.onCardEventEmitter.fire({ type: "approvalCardUpdate", card });
+  }
+
+  async resolveDecision(id: string, approved: boolean): Promise<boolean> {
+    if (this.diffManager.hasPending(id)) {
+      if (approved) {
+        const res = await this.diffManager.applyDiff(id);
+        return res.ok;
+      } else {
+        return this.diffManager.rejectDiff(id);
+      }
+    }
+
+    const waiter = this.pendingWaiters.get(id);
+    if (waiter) {
+      this.pendingWaiters.delete(id);
+      waiter(approved);
+      return true;
+    }
+    return false;
+  }
+
+  cancelAllPending(): void {
+    this.diffManager.rejectAll("Task stopped");
+    for (const [id, waiter] of Array.from(this.pendingWaiters.entries())) {
+      this.pendingWaiters.delete(id);
+      waiter(false);
+    }
+  }
+
+  async handleToolRequest(callId: string, kind: string, args: Record<string, unknown>): Promise<void> {
+    let ok = true;
+    let result = "";
+    let errorMsg = "";
+
+    try {
+      this.sidecar.output.appendLine(`[vscode-tool] #${callId} ${kind} ${JSON.stringify(args).slice(0, 140)}`);
+
+      if (kind === "list") {
+        result = await this.toolList(String(args.dir || "."));
+      } else if (kind === "search") {
+        result = await this.toolSearch(String(args.text || ""), Boolean(args.regex), String(args.path || "."));
+      } else if (kind === "outline") {
+        result = await this.toolOutline(String(args.path || ""));
+      } else if (kind === "read") {
+        result = await this.toolRead(
+          String(args.path || ""),
+          typeof args.start === "number" ? args.start : Number(args.start || 0) || undefined,
+          typeof args.end === "number" ? args.end : Number(args.end || 0) || undefined,
+          typeof args.max_lines === "number" ? args.max_lines : 250
+        );
+      } else if (kind === "read_raw") {
+        result = await this.toolReadRaw(String(args.path || ""), Boolean(args.allow_missing));
+      } else if (kind === "write_with_diff") {
+        result = await this.toolWriteWithDiff(callId, args);
+      } else if (kind === "delete") {
+        result = await this.toolDelete(callId, String(args.path || ""));
+      } else if (kind === "run") {
+        result = await this.toolRunTerminal(callId, String(args.command || ""), Boolean(args.risky));
+      } else {
+        ok = false;
+        errorMsg = `ERROR: Unsupported VS Code tool '${kind}'`;
+      }
+    } catch (err) {
+      ok = false;
+      errorMsg = `ERROR: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
+    try {
+      await this.sidecar.request("POST", "/api/tool_result", {
+        id: callId,
+        ok,
+        result: ok ? result : undefined,
+        error: ok ? undefined : errorMsg,
+      }, 15000);
+    } catch (err) {
+      this.sidecar.output.appendLine(`[vscode-tool] Failed posting result for #${callId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async toolList(dirArg: string): Promise<string> {
+    const { rel: baseRel } = this.resolveSafeUri(dirArg);
+    const pattern = baseRel === "." ? "**/*" : `${baseRel.replace(/\/+$/, "")}/**/*`;
+    const uris = await vscode.workspace.findFiles(pattern, EXCLUDE_GLOB, 350);
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+
+    const rows: string[] = [];
+    const sorted = uris
+      .map((uri) => ({ uri, rel: path.relative(rootFs, uri.fsPath).replace(/\\/g, "/") }))
+      .filter((item) => !isSecretRelPath(item.rel))
+      .sort((a, b) => a.rel.localeCompare(b.rel));
+
+    for (const item of sorted.slice(0, 300)) {
+      try {
+        const st = await vscode.workspace.fs.stat(item.uri);
+        if (st.size <= 512 * 1024) {
+          const text = await this.readUtf8(item.uri);
+          const lines = text ? text.split(/\r?\n/).length : 0;
+          rows.push(`${item.rel} (${lines}L, ${st.size}B)`);
+        } else {
+          rows.push(`${item.rel} (${st.size}B)`);
+        }
+      } catch {
+        rows.push(item.rel);
+      }
+    }
+    if (sorted.length > 300) {
+      rows.push("... (truncated at 300 files; pass 'dir' to narrow)");
+    }
+    return rows.join("\n") || "(khali folder)";
+  }
+
+  private async toolSearch(text: string, isRegex: boolean, subPath: string): Promise<string> {
+    if (!text.trim()) return "ERROR: 'search' ke liye 'text' chahiye";
+    const { rel: baseRel, uri: targetUri } = this.resolveSafeUri(subPath);
+
+    let rx: RegExp | null = null;
+    if (isRegex) {
+      try {
+        rx = new RegExp(text, "i");
+      } catch (e) {
+        return `ERROR: invalid regex: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    let candidateUris: vscode.Uri[];
+    try {
+      const st = await vscode.workspace.fs.stat(targetUri);
+      if ((st.type & vscode.FileType.File) !== 0) {
+        candidateUris = [targetUri];
+      } else {
+        const glob = baseRel === "." ? "**/*" : `${baseRel.replace(/\/+$/, "")}/**/*`;
+        candidateUris = await vscode.workspace.findFiles(glob, EXCLUDE_GLOB, 600);
+      }
+    } catch {
+      const glob = baseRel === "." ? "**/*" : `${baseRel.replace(/\/+$/, "")}/**/*`;
+      candidateUris = await vscode.workspace.findFiles(glob, EXCLUDE_GLOB, 600);
+    }
+
+    const hits: string[] = [];
+    const qLower = text.toLowerCase();
+
+    for (const uri of candidateUris) {
+      const rel = path.relative(rootFs, uri.fsPath).replace(/\\/g, "/");
+      if (isSecretRelPath(rel)) continue;
+      try {
+        const st = await vscode.workspace.fs.stat(uri);
+        if (st.size > 1024 * 1024) continue;
+        const content = await this.readUtf8(uri);
+        if (content.includes("\u0000")) continue;
+        const lines = content.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const matched = rx ? rx.test(line) : line.toLowerCase().includes(qLower);
+          if (matched) {
+            hits.push(`${rel}:${i + 1}: ${line.trim().slice(0, 180)}`);
+            if (hits.length >= 120) {
+              return hits.join("\n") + "\n... (120 matches cap)";
+            }
+          }
+        }
+      } catch {
+        // Ignore unreadable binary files
+      }
+    }
+    return hits.join("\n") || "kuch nahi mila";
+  }
+
+  private async toolOutline(filePath: string): Promise<string> {
+    const { uri, rel } = this.resolveSafeUri(filePath);
+    if (!(await this.exists(uri))) {
+      return `ERROR: file not found: ${rel}`;
+    }
+
+    try {
+      const doc = await vscode.workspace.openTextDocument(uri);
+      const syms = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+        "vscode.executeDocumentSymbolProvider",
+        doc.uri
+      );
+      if (Array.isArray(syms) && syms.length > 0) {
+        const out: string[] = [];
+        flattenSymbols(syms, out);
+        return out.slice(0, 120).join("\n");
+      }
+    } catch {
+      // Fallback below
+    }
+
+    const txt = (await this.readUtf8(uri)).replace(/\r\n/g, "\n");
+    const lines = txt.split("\n");
+    const regexHits: string[] = [];
+    const symRe = /^(?:async\s+)?(?:def|class|function|export\s+(?:async\s+)?(?:function|class|const)|interface|type)\s+[A-Za-z0-9_]+/;
+    for (let i = 0; i < lines.length; i++) {
+      if (symRe.test(lines[i].trim())) {
+        regexHits.push(`L${i + 1}: ${lines[i].trim().slice(0, 100)}`);
+      }
+    }
+    return regexHits.slice(0, 100).join("\n") || `(${rel}: ${lines.length} lines, koi top-level symbols nahi mile)`;
+  }
+
+  private async toolReadRaw(filePath: string, allowMissing: boolean): Promise<string> {
+    const { uri, rel } = this.resolveSafeUri(filePath);
+    if (!(await this.exists(uri))) {
+      if (allowMissing) return "__HELLOGEMINI_FILE_NOT_FOUND__";
+      return `ERROR: file nahi mili: ${rel}`;
+    }
+    return this.readUtf8(uri);
+  }
+
+  private async toolRead(filePath: string, startArg?: number, endArg?: number, maxLines = 250): Promise<string> {
+    const { uri, rel } = this.resolveSafeUri(filePath);
+    if (!(await this.exists(uri))) {
+      return `ERROR: file nahi mili: ${rel}`;
+    }
+    const raw = (await this.readUtf8(uri)).replace(/\r\n/g, "\n");
+    const allLines = raw === "" ? [] : raw.split("\n");
+    const total = allLines.length;
+    const cap = Math.max(1, Math.min(400, maxLines || 250));
+    const start = Math.max(1, startArg || 1);
+    let end = endArg || Math.min(total, start + cap - 1);
+    if (end - start + 1 > cap) end = start + cap - 1;
+    end = total > 0 ? Math.min(total, Math.max(start, end)) : 0;
+
+    const sliceLines: string[] = [];
+    for (let ln = start; ln <= end; ln++) {
+      sliceLines.push(`${String(ln).padStart(4)} | ${allLines[ln - 1]}`);
+    }
+    let hdr = `[${rel}: lines ${start}-${end} of ${total}]`;
+    if (end < total) {
+      hdr += ` (aur padhne ke liye start=${end + 1} pass karo)`;
+    }
+    return hdr + "\n" + (sliceLines.length > 0 ? sliceLines.join("\n") : "(empty file)");
+  }
+
+  private async toolWriteWithDiff(callId: string, args: Record<string, unknown>): Promise<string> {
+    const relArg = String(args.path || "");
+    const { uri, rel } = this.resolveSafeUri(relArg);
+    const oldContent = String(args.old_content ?? "");
+    const newContent = String(args.new_content ?? "");
+    const diffText = String(args.diff_text ?? "");
+    const add = Number(args.add || 0);
+    const rem = Number(args.rem || 0);
+    const isNew = Boolean(args.is_new);
+
+    const card: ApprovalCardPayload = {
+      id: callId,
+      kind: isNew ? "file_create" : "file_write",
+      title: isNew ? `Create ${rel}?` : `Edit ${rel}?`,
+      path: rel,
+      add,
+      rem,
+      diffText,
+      status: "pending",
+    };
+    this.emitCard(card);
+
+    let lastApplyErr: string | undefined;
+    const decision = await this.diffManager.createAndWaitDiff({
+      id: callId,
+      relPath: rel,
+      targetUri: uri,
+      oldContent,
+      newContent,
+      isNew,
+      title: `HelloGemini Diff: ${rel} (Apply / Reject)`,
+      onSettled: (dec, error) => {
+        lastApplyErr = error;
+        this.updateCard({
+          ...card,
+          status: error ? "error" : dec === "applied" ? "applied" : "rejected",
+          output: error || (dec === "applied" ? "Applied via VS Code WorkspaceEdit" : "Rejected by user"),
+        });
+      },
+    });
+
+    if (decision === "applied") {
+      return `likh diya (${rel}: +${add} -${rem}, applied via VS Code WorkspaceEdit)`;
+    }
+    if (lastApplyErr) {
+      return `ERROR: ${lastApplyErr}`;
+    }
+    return "user ne mana kiya";
+  }
+
+  private async toolDelete(callId: string, relArg: string): Promise<string> {
+    const { uri, rel } = this.resolveSafeUri(relArg);
+    if (!(await this.exists(uri))) {
+      return `ERROR: file nahi mili: ${rel}`;
+    }
+    const card: ApprovalCardPayload = {
+      id: callId,
+      kind: "delete",
+      title: `Delete ${rel}?`,
+      path: rel,
+      risky: true,
+      status: "pending",
+    };
+    this.emitCard(card);
+
+    const approved = await this.waitForCardDecision(callId);
+    if (!approved) {
+      this.updateCard({ ...card, status: "rejected" });
+      return "user ne mana kiya";
+    }
+
+    await vscode.workspace.fs.delete(uri, { useTrash: true });
+    this.updateCard({ ...card, status: "done", output: "Moved to Recycle Bin via VS Code FS" });
+    return `delete kar di (${rel} via VS Code FS)`;
+  }
+
+  private async toolRunTerminal(callId: string, command: string, risky: boolean): Promise<string> {
+    if (!command.trim()) return "ERROR: 'run' ke liye 'command' chahiye";
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    const card: ApprovalCardPayload = {
+      id: callId,
+      kind: "run",
+      title: `Run command in VS Code Terminal?`,
+      command,
+      cwd: rootFs,
+      risky,
+      status: "pending",
+    };
+    this.emitCard(card);
+
+    const approved = await this.waitForCardDecision(callId);
+    if (!approved) {
+      this.updateCard({ ...card, status: "rejected" });
+      return "user ne mana kiya";
+    }
+
+    this.updateCard({ ...card, status: "running" });
+
+    if (!this.agentTerminal) {
+      this.agentTerminal = vscode.window.createTerminal({
+        name: "HelloGemini Agent",
+        cwd: vscode.Uri.file(rootFs),
+      });
+    }
+    const term = this.agentTerminal;
+    term.show(true);
+
+    const si = await this.waitForShellIntegration(term, 3500);
+    if (!si) {
+      term.sendText(command, true);
+      const msg = "Sent command to VS Code Terminal 'HelloGemini Agent' (shell integration unavailable — stdout/exit code cannot be captured automatically; inspect Terminal panel).";
+      this.updateCard({ ...card, status: "done", output: msg });
+      return msg;
+    }
+
+    const execution = si.executeCommand(command);
+    let captured = "";
+    const endPromise = new Promise<number | undefined>((resolve) => {
+      const timer = setTimeout(() => {
+        disp.dispose();
+        resolve(undefined);
+      }, 60000);
+      const disp = vscode.window.onDidEndTerminalShellExecution((ev) => {
+        if (ev.execution === execution) {
+          clearTimeout(timer);
+          disp.dispose();
+          resolve(ev.exitCode);
+        }
+      });
+    });
+
+    const readLoop = (async () => {
+      try {
+        for await (const chunk of execution.read()) {
+          const clean = stripTerminalControlChars(chunk);
+          if (clean) {
+            captured += clean;
+            if (captured.length > 20000) {
+              captured = captured.slice(-20000);
+            }
+          }
+        }
+      } catch {
+        // Stream ends cleanly when execution finishes
+      }
+    })();
+
+    const [exitCode] = await Promise.all([endPromise, readLoop]);
+    const clipped = captured.trim().slice(0, 12000);
+    const codeVal = typeof exitCode === "number" ? exitCode : 0;
+
+    this.updateCard({
+      ...card,
+      status: "done",
+      exitCode: exitCode ?? undefined,
+      output: clipped || "(no output)",
+    });
+    return `exit code ${typeof exitCode === "number" ? codeVal : "unknown"}\n${clipped}`;
+  }
+
+  private waitForCardDecision(id: string): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      this.pendingWaiters.set(id, resolve);
+    });
+  }
+
+  private waitForShellIntegration(term: vscode.Terminal, timeoutMs: number): Promise<vscode.TerminalShellIntegration | undefined> {
+    if (term.shellIntegration) {
+      return Promise.resolve(term.shellIntegration);
+    }
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        sub.dispose();
+        resolve(term.shellIntegration);
+      }, timeoutMs);
+      const sub = vscode.window.onDidChangeTerminalShellIntegration((ev) => {
+        if (ev.terminal === term) {
+          clearTimeout(timer);
+          sub.dispose();
+          resolve(ev.shellIntegration);
+        }
+      });
+    });
+  }
+
+  dispose(): void {
+    this.cancelAllPending();
+    this.termCloseSub.dispose();
+    this.onCardEventEmitter.dispose();
+  }
+}

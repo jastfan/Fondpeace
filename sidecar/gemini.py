@@ -1000,6 +1000,25 @@ def apply_changes(result, ask, run):
     return changed, errors
 
 
+def check_syntax_text(rel, txt):
+    """Validate proposed file content in memory without modifying disk."""
+    ext = os.path.splitext(rel)[1].lower()
+    base = os.path.basename(rel).lower()
+    probs = []
+    try:
+        if ext == ".py":
+            compile(txt, rel, "exec")
+        elif ext == ".json" and not base.startswith(("tsconfig", "jsconfig")):
+            json.loads(txt)
+    except SyntaxError as e:
+        probs.append(f"{rel}: SyntaxError at line {e.lineno}: {e.msg}")
+    except json.JSONDecodeError as e:
+        probs.append(f"{rel}: invalid JSON: {e}")
+    except Exception:
+        pass
+    return probs
+
+
 def check_syntax(rels, root=None):
     base_root = root or ROOT
     probs = []

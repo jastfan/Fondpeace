@@ -1,12 +1,13 @@
-export function getChatWebviewHtml(nonce: string, defaultProvider: string): string {
+export function getChatWebviewHtml(nonce: string, defaultProvider: string, defaultMode: string): string {
   const safeDefaultProvider = JSON.stringify(defaultProvider || "lmstudio");
+  const safeDefaultMode = JSON.stringify(defaultMode || "agent");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>HelloGemini Chat</title>
+<title>HelloGemini Agent</title>
 <style>
   :root {
     --bg: var(--vscode-sideBar-background, #181a1f);
@@ -77,6 +78,37 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   }
   .dot.ready { background: var(--ok); }
   .dot.err { background: var(--err); }
+  .mode-bar {
+    display: flex;
+    background: var(--input-bg);
+    border: 1px solid var(--input-bd);
+    border-radius: 5px;
+    padding: 2px;
+    gap: 2px;
+    flex: 1;
+  }
+  .mode-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 3px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 3px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .mode-btn:hover { color: var(--fg); filter: none; }
+  .mode-btn.active {
+    background: var(--btn);
+    color: var(--btn-fg);
+  }
+  .mode-desc {
+    font-size: 10px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
   select, input[type="text"], input[type="password"] {
     background: var(--input-bg);
     color: var(--input-fg);
@@ -105,6 +137,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     color: var(--btn-fg);
   }
   button.primary:hover { background: var(--btn-hover); filter: none; }
+  button.success {
+    background: #15803d;
+    color: #ffffff;
+  }
+  button.success:hover { background: #166534; filter: none; }
   button.danger {
     background: rgba(239, 68, 68, 0.18);
     color: #fca5a5;
@@ -153,17 +190,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     color: var(--muted);
   }
   .badge.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+  .badge.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.45); }
+  .badge.err { color: var(--err); border-color: rgba(248, 113, 113, 0.45); }
   .messages {
     flex: 1;
     overflow-y: auto;
     padding: 10px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   .empty {
     margin: auto 0;
-    padding: 16px 12px;
+    padding: 14px 12px;
     border: 1px dashed var(--border);
     border-radius: 8px;
     color: var(--muted);
@@ -226,6 +265,105 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     font-size: 10px;
     color: var(--muted);
   }
+  .tool-log {
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: rgba(128, 128, 128, 0.06);
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+  .tool-log-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .tool-log-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+  }
+  .tool-log-body {
+    display: none;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 160px;
+    overflow-y: auto;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11px;
+    color: var(--fg);
+  }
+  .tool-log.open .tool-log-body { display: block; }
+  .plan-card, .approval-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .approval-card.pending {
+    border-color: rgba(251, 191, 36, 0.65);
+    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.18);
+  }
+  .approval-card.applied, .approval-card.done, .approval-card.approved {
+    border-color: rgba(52, 211, 153, 0.5);
+  }
+  .approval-card.rejected, .approval-card.error {
+    border-color: rgba(248, 113, 113, 0.45);
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .card-cmd {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .diff-preview {
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 8px;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11px;
+    max-height: 150px;
+    overflow: auto;
+    white-space: pre;
+  }
+  .diff-line-add { color: #86efac; background: rgba(22, 163, 74, 0.18); display: block; }
+  .diff-line-del { color: #fca5a5; background: rgba(220, 38, 38, 0.18); display: block; }
+  .diff-line-hunk { color: #93c5fd; display: block; }
+  .diff-line-ctx { color: var(--muted); display: block; }
+  .card-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .plan-list {
+    margin: 2px 0 0 16px;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1.45;
+  }
   .streaming-cursor::after {
     content: "▌";
     animation: blink 1s steps(1) infinite;
@@ -242,7 +380,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   }
   textarea {
     width: 100%;
-    min-height: 58px;
+    min-height: 56px;
     max-height: 150px;
     resize: vertical;
     background: var(--input-bg);
@@ -275,11 +413,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     <div class="row">
       <div class="status-pill" id="status-pill" title="Sidecar connection">
         <span class="dot" id="status-dot"></span>
-        <span id="status-text">Starting Python sidecar...</span>
+        <span id="status-text">Starting sidecar...</span>
       </div>
       <button id="btn-sync" title="Refresh local/provider models">Sync</button>
       <button id="btn-keys" title="Configure API Keys (SecretStorage) & URLs">Keys</button>
       <button id="btn-new" title="New chat session">New</button>
+    </div>
+    <div class="row">
+      <div class="mode-bar" role="tablist" aria-label="Agent Mode">
+        <button class="mode-btn" data-mode="agent" title="VS Code Tools + Diff Approvals">Agent</button>
+        <button class="mode-btn" data-mode="plan" title="Read-only inspection + Plan">Plan</button>
+        <button class="mode-btn" data-mode="ask" title="Direct streaming Q&A">Ask</button>
+      </div>
+      <span class="mode-desc" id="mode-desc">Tools + Diff</span>
     </div>
     <div class="row">
       <select id="provider-select" style="flex:1;" title="Select LLM Provider">
@@ -324,16 +470,16 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
 
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent (Phase A)</strong><br />
-      Bundled Python sidecar (<code>web.py</code>) + SSE streaming + <code>SecretStorage</code> ready.<br /><br />
-      Select a provider above (LM Studio <code>localhost:1234</code>, Ollama, OpenAI-Compatible, Gemini, or Claude) and send a message.
+      <strong>HelloGemini Agent (Phase B)</strong><br />
+      Modes: <code>Agent</code> (VS Code API tools + <code>vscode.diff</code> + Terminal), <code>Plan</code> (read-only), <code>Ask</code> (chat).<br /><br />
+      Shortcut: press <code>Ctrl+K</code> inside any editor for inline edit with diff preview.
     </div>
   </div>
 
   <div class="composer">
-    <textarea id="prompt-input" placeholder="Ask anything... (Enter = send, Shift+Enter = newline)"></textarea>
+    <textarea id="prompt-input" placeholder="Ask or give a coding task (Enter = send, Shift+Enter = newline)"></textarea>
     <div class="composer-actions">
-      <span class="hint" id="provider-hint">Phase A Chat (Ask/SSE)</span>
+      <span class="hint" id="provider-hint">Ready</span>
       <div class="row">
         <button id="btn-stop" class="danger" style="display:none;">Stop</button>
         <button id="btn-send" class="primary">Send</button>
@@ -347,16 +493,27 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   const vscode = acquireVsCodeApi();
   const state = {
     provider: ${safeDefaultProvider},
+    mode: ${safeDefaultMode},
     model: "auto",
     streaming: false,
     providers: [],
     keyStatus: [],
     activeBubbleId: null,
+    activeStatusId: null,
     activeRawText: "",
+    pendingToolEls: [],
+  };
+
+  const MODE_LABELS = {
+    agent: "Tools + Diff",
+    plan: "Read-Only Plan",
+    ask: "Direct Chat",
   };
 
   const statusDot = document.getElementById("status-dot");
   const statusText = document.getElementById("status-text");
+  const modeBtns = Array.from(document.querySelectorAll(".mode-btn"));
+  const modeDesc = document.getElementById("mode-desc");
   const providerSel = document.getElementById("provider-select");
   const modelSel = document.getElementById("model-select");
   const customModelRow = document.getElementById("custom-model-row");
@@ -375,6 +532,22 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   const btnStop = document.getElementById("btn-stop");
 
   providerSel.value = state.provider;
+
+  function applyModeUi(mode) {
+    state.mode = (mode === "plan" || mode === "ask") ? mode : "agent";
+    for (const btn of modeBtns) {
+      btn.classList.toggle("active", btn.getAttribute("data-mode") === state.mode);
+    }
+    modeDesc.textContent = MODE_LABELS[state.mode] || "";
+    if (state.mode === "agent") {
+      promptInput.placeholder = "Give a task (e.g. app.py me ek comment add karo)...";
+    } else if (state.mode === "plan") {
+      promptInput.placeholder = "Ask for an architecture/implementation plan (read-only)...";
+    } else {
+      promptInput.placeholder = "Ask anything (Enter = send, Shift+Enter = newline)...";
+    }
+  }
+  applyModeUi(state.mode);
 
   function escHtml(s) {
     return String(s)
@@ -402,8 +575,177 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     return out;
   }
 
+  function formatDiffHtml(diffText) {
+    const lines = String(diffText || "").split("\\n").slice(0, 80);
+    let html = "";
+    for (const ln of lines) {
+      if (ln.startsWith("+") && !ln.startsWith("+++")) {
+        html += '<span class="diff-line-add">' + escHtml(ln) + "</span>";
+      } else if (ln.startsWith("-") && !ln.startsWith("---")) {
+        html += '<span class="diff-line-del">' + escHtml(ln) + "</span>";
+      } else if (ln.startsWith("@@")) {
+        html += '<span class="diff-line-hunk">' + escHtml(ln) + "</span>";
+      } else {
+        html += '<span class="diff-line-ctx">' + escHtml(ln) + "</span>";
+      }
+    }
+    return html;
+  }
+
   function scrollBottom() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function removeTransientStatus() {
+    if (state.activeStatusId) {
+      const el = document.getElementById(state.activeStatusId);
+      if (el) el.remove();
+      state.activeStatusId = null;
+    }
+  }
+
+  function setTransientStatus(text) {
+    if (emptyState) emptyState.style.display = "none";
+    let wrap = state.activeStatusId ? document.getElementById(state.activeStatusId) : null;
+    if (!wrap) {
+      state.activeStatusId = "st-" + Date.now();
+      wrap = document.createElement("div");
+      wrap.id = state.activeStatusId;
+      wrap.className = "tool-log";
+      wrap.innerHTML = '<div class="tool-log-head"><span class="tool-log-title"></span><span class="badge warn">Working</span></div>';
+      messagesEl.appendChild(wrap);
+    }
+    wrap.querySelector(".tool-log-title").textContent = text;
+    scrollBottom();
+  }
+
+  function createToolLog(action, target, batchLabel) {
+    if (emptyState) emptyState.style.display = "none";
+    removeTransientStatus();
+    const wrap = document.createElement("div");
+    wrap.className = "tool-log";
+    const title = action + (target ? " " + target : "") + (batchLabel ? " [" + batchLabel + "]" : "");
+    wrap.innerHTML =
+      '<div class="tool-log-head">' +
+      '<span class="tool-log-title">' + escHtml(title) + "</span>" +
+      '<span class="badge">running</span>' +
+      "</div>" +
+      '<div class="tool-log-body"></div>';
+    wrap.querySelector(".tool-log-head").addEventListener("click", () => {
+      wrap.classList.toggle("open");
+    });
+    messagesEl.appendChild(wrap);
+    state.pendingToolEls.push({ action: action || "", el: wrap });
+    scrollBottom();
+  }
+
+  function finishToolLog(action, resultText) {
+    if (!state.pendingToolEls.length) return;
+    let idx = state.pendingToolEls.findIndex((item) => item.action === (action || ""));
+    if (idx === -1) idx = 0;
+    const item = state.pendingToolEls.splice(idx, 1)[0];
+    const targetEl = item && item.el;
+    if (!targetEl) return;
+    const badge = targetEl.querySelector(".badge");
+    const body = targetEl.querySelector(".tool-log-body");
+    const isErr = String(resultText || "").startsWith("ERROR:") || resultText === "user ne mana kiya";
+    if (badge) {
+      badge.className = "badge " + (isErr ? "err" : "ok");
+      badge.textContent = isErr ? "stopped" : "ok";
+    }
+    if (body) body.textContent = String(resultText || "").slice(0, 3000);
+    scrollBottom();
+  }
+
+  function renderPlanCard(goal, steps, files) {
+    if (emptyState) emptyState.style.display = "none";
+    removeTransientStatus();
+    const card = document.createElement("div");
+    card.className = "plan-card";
+    let html = '<div class="card-head"><span>Execution Plan</span><span class="badge ok">Plan</span></div>';
+    if (goal) html += "<div><strong>" + escHtml(goal) + "</strong></div>";
+    if (Array.isArray(steps) && steps.length) {
+      html += '<ol class="plan-list">' + steps.map((s) => "<li>" + escHtml(s) + "</li>").join("") + "</ol>";
+    }
+    if (Array.isArray(files) && files.length) {
+      html += '<div class="msg-meta">Files: ' + escHtml(files.join(", ")) + "</div>";
+    }
+    card.innerHTML = html;
+    messagesEl.appendChild(card);
+    scrollBottom();
+  }
+
+  function renderOrUpdateApprovalCard(card) {
+    if (!card || !card.id) return;
+    if (emptyState) emptyState.style.display = "none";
+    removeTransientStatus();
+
+    const domId = "card-" + card.id;
+    let el = document.getElementById(domId);
+    const isNewDom = !el;
+    if (!el) {
+      el = document.createElement("div");
+      el.id = domId;
+      messagesEl.appendChild(el);
+    }
+
+    el.className = "approval-card " + (card.status || "pending");
+    const isDiffKind = card.kind === "file_write" || card.kind === "file_create" || card.kind === "inline_edit";
+    const statusLabel =
+      card.status === "pending" ? "Needs Approval" :
+      card.status === "applied" ? "Applied (VS Code)" :
+      card.status === "running" ? "Running..." :
+      card.status === "done" ? (typeof card.exitCode === "number" ? "Exit " + card.exitCode : "Done") :
+      card.status === "rejected" ? "Rejected" :
+      card.status === "error" ? "Error" : card.status;
+    const badgeClass =
+      card.status === "pending" || card.status === "running" ? "warn" :
+      card.status === "rejected" || card.status === "error" || (typeof card.exitCode === "number" && card.exitCode !== 0) ? "err" : "ok";
+
+    let html = '<div class="card-head"><span>' + escHtml(card.title || card.kind) + '</span>';
+    html += '<div class="row" style="gap:4px;">';
+    if (card.risky) html += '<span class="badge err">HIGH RISK</span>';
+    if (typeof card.add === "number" || typeof card.rem === "number") {
+      html += '<span class="badge">+' + (card.add || 0) + " -" + (card.rem || 0) + "</span>";
+    }
+    html += '<span class="badge ' + badgeClass + '">' + escHtml(statusLabel) + "</span>";
+    html += "</div></div>";
+
+    if (card.command) {
+      html += '<div class="card-cmd">$ ' + escHtml(card.command) + "</div>";
+      if (card.cwd) html += '<div class="msg-meta">cwd: ' + escHtml(card.cwd) + "</div>";
+    }
+    if (card.diffText) {
+      html += '<div class="diff-preview">' + formatDiffHtml(card.diffText) + "</div>";
+    }
+    if (card.output && card.status !== "pending") {
+      html += '<div class="card-cmd" style="max-height:140px;overflow:auto;">' + escHtml(String(card.output).slice(0, 2500)) + "</div>";
+    }
+
+    if (card.status === "pending") {
+      html += '<div class="card-actions">';
+      const approveLabel =
+        card.kind === "run" ? "Approve & Run" :
+        card.kind === "delete" ? "Approve Delete" : "Apply Edit";
+      html += '<button class="success" data-act="approve">' + approveLabel + "</button>";
+      if (isDiffKind) {
+        html += '<button data-act="openDiff">Show Diff</button>';
+      }
+      html += '<button class="danger" data-act="reject">Reject</button>';
+      html += "</div>";
+    }
+
+    el.innerHTML = html;
+    if (card.status === "pending") {
+      const btnApprove = el.querySelector('[data-act="approve"]');
+      const btnDiff = el.querySelector('[data-act="openDiff"]');
+      const btnReject = el.querySelector('[data-act="reject"]');
+      if (btnApprove) btnApprove.addEventListener("click", () => vscode.postMessage({ type: "cardAction", id: card.id, action: "approve" }));
+      if (btnDiff) btnDiff.addEventListener("click", () => vscode.postMessage({ type: "cardAction", id: card.id, action: "openDiff" }));
+      if (btnReject) btnReject.addEventListener("click", () => vscode.postMessage({ type: "cardAction", id: card.id, action: "reject" }));
+    }
+    if (isNewDom) scrollBottom();
+    else scrollBottom();
   }
 
   function createMessageBubble(role, text, cssClass) {
@@ -435,6 +777,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   }
 
   function appendStreamChunk(chunk) {
+    removeTransientStatus();
     if (!state.activeBubbleId) {
       state.activeRawText = "";
       state.activeBubbleId = createMessageBubble("assistant", "", "assistant");
@@ -449,6 +792,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   }
 
   function finalizeAssistantBubble(finalText, metaText) {
+    removeTransientStatus();
     if (!state.activeBubbleId) {
       if (!finalText) return;
       state.activeBubbleId = createMessageBubble("assistant", finalText, "assistant");
@@ -508,7 +852,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     customModelRow.style.display = (pid === "custom" || pid === "lmstudio" || pid === "ollama") ? "flex" : "none";
     if (found) {
       const st = found.ready ? "ready" : (found.no_key ? "start local server" : "key needed");
-      providerHint.textContent = found.name + " • " + st + (models.length ? " (" + models.length + " models)" : "");
+      providerHint.textContent = found.name + " • " + st;
     } else {
       providerHint.textContent = "Provider: " + pid;
     }
@@ -570,16 +914,31 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     createMessageBubble("user", text, "user");
     setStreaming(true);
     state.activeRawText = "";
-    state.activeBubbleId = createMessageBubble("assistant", "Thinking...", "assistant");
-    const wrap = document.getElementById(state.activeBubbleId);
-    if (wrap) wrap.querySelector(".msg-body").classList.add("streaming-cursor");
+    if (state.mode === "ask") {
+      state.activeBubbleId = createMessageBubble("assistant", "Thinking...", "assistant");
+      const wrap = document.getElementById(state.activeBubbleId);
+      if (wrap) wrap.querySelector(".msg-body").classList.add("streaming-cursor");
+    } else {
+      state.activeBubbleId = null;
+      setTransientStatus(state.mode === "plan" ? "Planning (read-only)..." : "Agent thinking...");
+    }
 
     const modelOverride = customModelInput.value.trim() || modelSel.value || "auto";
     vscode.postMessage({
       type: "sendChat",
       text,
+      mode: state.mode,
       provider: providerSel.value,
       model: modelOverride,
+    });
+  }
+
+  for (const btn of modeBtns) {
+    btn.addEventListener("click", () => {
+      if (state.streaming) return;
+      const m = btn.getAttribute("data-mode") || "agent";
+      applyModeUi(m);
+      vscode.postMessage({ type: "selectMode", mode: state.mode });
     });
   }
 
@@ -597,6 +956,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
       messagesEl.appendChild(emptyState);
     }
     state.activeBubbleId = null;
+    state.activeStatusId = null;
+    state.activeToolEl = null;
+    state.pendingToolEls = [];
     state.activeRawText = "";
     setStreaming(false);
   }
@@ -628,6 +990,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
   });
   modelSel.addEventListener("change", () => {
     state.model = modelSel.value;
+    vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
+  });
+  customModelInput.addEventListener("input", () => {
+    vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   promptInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -643,16 +1009,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     if (msg.type === "status") {
       statusDot.className = "dot" + (msg.status === "ready" ? " ready" : msg.status === "error" || msg.status === "offline" ? " err" : "");
       if (msg.status === "ready") {
-        statusText.textContent = "Connected :" + msg.port + " (pid " + msg.pid + ")";
+        statusText.textContent = "Connected :" + msg.port;
         statusDot.parentElement.title = "Bundled sidecar http://127.0.0.1:" + msg.port + " (pid " + msg.pid + ")";
       } else if (msg.status === "starting") {
-        statusText.textContent = "Starting bundled web.py sidecar...";
+        statusText.textContent = "Starting sidecar...";
       } else {
-        statusText.textContent = "Sidecar " + msg.status + (msg.detail ? " (" + msg.detail + ")" : "");
+        statusText.textContent = "Sidecar " + msg.status;
+        statusDot.parentElement.title = msg.detail || "";
       }
     } else if (msg.type === "hydrate") {
       state.providers = msg.providers || [];
       state.keyStatus = msg.keyStatus || [];
+      if (msg.mode) applyModeUi(msg.mode);
       if (msg.endpoints) {
         epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";
         epOllama.value = msg.endpoints.OLLAMA_HOST || "";
@@ -661,21 +1029,41 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
       }
       refreshModelDropdown();
       renderKeysList();
+    } else if (msg.type === "approvalCard" || msg.type === "approvalCardUpdate") {
+      renderOrUpdateApprovalCard(msg.card);
     } else if (msg.type === "sse") {
       const ev = msg.event || {};
       const data = ev.data || {};
       if (ev.type === "thinking") {
-        if (state.activeBubbleId && !state.activeRawText) {
+        if (state.mode === "ask" && state.activeBubbleId && !state.activeRawText) {
           const wrap = document.getElementById(state.activeBubbleId);
           if (wrap) wrap.querySelector(".msg-body").textContent = "Streaming via " + (data.provider || state.provider) + "...";
+        } else {
+          setTransientStatus("Step " + (data.step || 1) + " • " + (data.mode || state.mode) + " (" + (data.provider || state.provider) + ")");
         }
+      } else if (ev.type === "step") {
+        if (data.action && data.action !== "done") {
+          createToolLog(data.action, data.target || "", data.batch || "");
+        }
+      } else if (ev.type === "tool_result") {
+        finishToolLog(data.action || "", data.result || "");
+      } else if (ev.type === "plan") {
+        renderPlanCard(data.goal || "", data.steps || [], data.files || []);
+      } else if (ev.type === "escalate") {
+        setTransientStatus(data.message || "Escalating to smart model tier...");
+      } else if (ev.type === "verifier") {
+        setTransientStatus("Review: " + (data.feedback || (data.pass ? "passed" : "issues found")));
       } else if (ev.type === "token_chunk") {
         if (data.text) appendStreamChunk(data.text);
       } else if (ev.type === "done") {
-        const meta = [data.provider, data.model].filter(Boolean).join(" • ");
-        finalizeAssistantBubble(data.message || state.activeRawText, meta);
+        const metaParts = [data.provider, data.model];
+        if (Array.isArray(data.edited) && data.edited.length) {
+          metaParts.push("edited: " + data.edited.join(", "));
+        }
+        finalizeAssistantBubble(data.message || state.activeRawText, metaParts.filter(Boolean).join(" • "));
         setStreaming(false);
       } else if (ev.type === "error") {
+        removeTransientStatus();
         if (state.activeBubbleId && !state.activeRawText) {
           const old = document.getElementById(state.activeBubbleId);
           if (old) old.remove();
@@ -684,6 +1072,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
         createMessageBubble("error", data.message || "Unknown sidecar error", "error");
         setStreaming(false);
       } else if (ev.type === "task_finished") {
+        removeTransientStatus();
         if (state.activeBubbleId) {
           finalizeAssistantBubble(state.activeRawText || "", (data.secs ? data.secs + "s" : ""));
         }
@@ -695,6 +1084,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string): stri
     } else if (msg.type === "resetChatUi") {
       clearChatUi();
     } else if (msg.type === "chatError") {
+      removeTransientStatus();
       if (state.activeBubbleId && !state.activeRawText) {
         const old = document.getElementById(state.activeBubbleId);
         if (old) old.remove();
