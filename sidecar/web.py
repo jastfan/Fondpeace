@@ -115,6 +115,7 @@ class WebRuntime:
             "verify_enabled": True,
             "native_tools": False,
             "mode": "agent",
+            "role": "coder",
             "temperature": 0.2,
             "max_out": 8192,
             "max_steps": agent.MAX_STEPS,
@@ -225,6 +226,9 @@ class WebRuntime:
                 self.state["native_tools"] = bool(opts["native_tools"])
             if "mode" in opts and opts["mode"] in ("agent", "plan", "ask"):
                 self.state["mode"] = opts["mode"]
+            if "role" in opts:
+                r = str(opts["role"] or "coder").strip().lower()
+                self.state["role"] = r if r in agent.AGENT_ROLES else "coder"
             if "temperature" in opts:
                 self.state["temperature"] = max(0.0, min(1.5, float(opts["temperature"])))
             if "max_out" in opts:
@@ -321,6 +325,7 @@ class WebRuntime:
             "models": list(g.STATE["models"]),
             "smart_models": list(g.SMART_MODELS),
             "providers": providers.list_providers_status(),
+            "roles": agent.list_agent_roles(),
             "usage": g.usage_summary(),
             "settings": st_copy,
             "history_turns": hist_len,
@@ -680,6 +685,9 @@ def make_handler(rt):
                         rt.state["native_tools"] = bool(body["native_tools"])
                     if "mode" in body and body["mode"] in ("agent", "plan", "ask"):
                         rt.state["mode"] = body["mode"]
+                    if "role" in body:
+                        r = str(body["role"] or "coder").strip().lower()
+                        rt.state["role"] = r if r in agent.AGENT_ROLES else "coder"
                     if "temperature" in body:
                         rt.state["temperature"] = max(0.0, min(1.5, float(body["temperature"])))
                     if "max_out" in body:

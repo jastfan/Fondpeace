@@ -1,6 +1,7 @@
-export function getChatWebviewHtml(nonce: string, defaultProvider: string, defaultMode: string): string {
+export function getChatWebviewHtml(nonce: string, defaultProvider: string, defaultMode: string, defaultRole = "coder"): string {
   const safeDefaultProvider = JSON.stringify(defaultProvider || "lmstudio");
   const safeDefaultMode = JSON.stringify(defaultMode || "agent");
+  const safeDefaultRole = JSON.stringify(defaultRole || "coder");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -495,7 +496,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button class="mode-btn" data-mode="plan" title="Read-only inspection + Plan">Plan</button>
         <button class="mode-btn" data-mode="ask" title="Direct streaming Q&A">Ask</button>
       </div>
-      <span class="mode-desc" id="mode-desc">Tools + Diff</span>
+      <select id="role-select" title="Specialist Agent Role" style="max-width:118px;font-size:11px;padding:3px 5px;flex:0 0 auto;">
+        <option value="coder">Coder</option>
+        <option value="debugger">Debugger</option>
+        <option value="tester">Tester</option>
+        <option value="reviewer">Reviewer (RO)</option>
+        <option value="researcher">Researcher (RO)</option>
+        <option value="planner">Planner (RO)</option>
+      </select>
     </div>
     <div class="select-row">
       <select id="provider-select" title="Select LLM Provider">
@@ -576,9 +584,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const state = {
     provider: ${safeDefaultProvider},
     mode: ${safeDefaultMode},
+    role: ${safeDefaultRole},
     model: "auto",
     streaming: false,
     providers: [],
+    roles: [],
     keyStatus: [],
     sessions: [],
     activeBubbleId: null,
@@ -587,16 +597,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     pendingToolEls: [],
   };
 
-  const MODE_LABELS = {
-    agent: "Tools + Diff",
-    plan: "Read-Only Plan",
-    ask: "Direct Chat",
+  const ROLE_DESCS = {
+    coder: "Edits + Diff + Tests",
+    debugger: "Diagnostics + Root-Cause Fix",
+    tester: "Write & Run Tests",
+    reviewer: "Read-Only Bug/Security Review",
+    researcher: "Read-Only Codebase Explorer",
+    planner: "Read-Only Architecture Plan",
   };
 
   const statusDot = document.getElementById("status-dot");
   const statusText = document.getElementById("status-text");
   const modeBtns = Array.from(document.querySelectorAll(".mode-btn"));
-  const modeDesc = document.getElementById("mode-desc");
+  const roleSel = document.getElementById("role-select");
   const providerSel = document.getElementById("provider-select");
   const modelSel = document.getElementById("model-select");
   const customModelRow = document.getElementById("custom-model-row");
@@ -620,12 +633,21 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   providerSel.value = state.provider;
 
+  function applyRoleUi(role) {
+    const r = ROLE_DESCS[role] ? role : "coder";
+    state.role = r;
+    if (roleSel) {
+      roleSel.value = r;
+      roleSel.title = ROLE_DESCS[r] || r;
+    }
+    if (typeof updateToolWarning === "function") updateToolWarning();
+  }
+
   function applyModeUi(mode) {
     state.mode = (mode === "plan" || mode === "ask") ? mode : "agent";
     for (const btn of modeBtns) {
       btn.classList.toggle("active", btn.getAttribute("data-mode") === state.mode);
     }
-    modeDesc.textContent = MODE_LABELS[state.mode] || "";
     if (state.mode === "agent") {
       promptInput.placeholder = "Give a task (e.g. app.py me ek comment add karo)...";
     } else if (state.mode === "plan") {
@@ -636,6 +658,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     if (typeof updateToolWarning === "function") updateToolWarning();
   }
   applyModeUi(state.mode);
+  applyRoleUi(state.role);
 
   function escHtml(s) {
     return String(s)
@@ -946,13 +969,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const noToolsMatch = noTools.has(effective);
     const weakProvider = pid === "pollinations";
 
-    if (effective && effective !== "auto" && (noToolsMatch || isSmall || weakProvider)) {
-      const reason = noToolsMatch
-        ? "tool-calling supported nahi hai"
-        : isSmall
-          ? "chhota model hai"
-          : "provider tool-calling limited hai";
-      toolWarningEl.textContent = "Warning (" + effective + "): " + reason + " — is model me tools unreliable hain. Tool-capable model chunein ya Ask mode use karein.";
+    if (effective && effective !== "auto" && (noToolsMatch || weakProvider)) {
+      const reason = noToolsMatch ? "tool-calling supported nahi hai" : "provider tool-calling limited hai";
+      toolWarningEl.textContent = "Warning (" + effective + "): " + reason + " — larger model ya Ask mode use karein.";
+      toolWarningEl.classList.add("show");
+    } else if (effective && effective !== "auto" && isSmall) {
+      toolWarningEl.textContent = "Compact local mode (" + effective + "): line-edit + diff cards active. Keep edits focused (1 file at a time).";
       toolWarningEl.classList.add("show");
     } else {
       toolWarningEl.classList.remove("show");
@@ -1086,6 +1108,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       type: "sendChat",
       text,
       mode: state.mode,
+      role: (roleSel && roleSel.value) || state.role || "coder",
       provider: providerSel.value,
       model: modelOverride,
     });
@@ -1189,6 +1212,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     if (session.mode) {
       applyModeUi(session.mode);
     }
+    if (session.role) {
+      applyRoleUi(session.role);
+    }
     refreshModelDropdown();
 
     const items = Array.isArray(session.items) ? session.items : [];
@@ -1249,6 +1275,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     });
   });
 
+  if (roleSel) {
+    roleSel.addEventListener("change", () => {
+      applyRoleUi(roleSel.value);
+      vscode.postMessage({ type: "selectRole", role: state.role });
+    });
+  }
   providerSel.addEventListener("change", () => {
     state.provider = providerSel.value;
     state.model = "auto";
@@ -1289,6 +1321,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
     } else if (msg.type === "hydrate") {
       state.providers = msg.providers || [];
+      if (Array.isArray(msg.roles) && msg.roles.length) state.roles = msg.roles;
       state.keyStatus = msg.keyStatus || [];
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       if (msg.provider) {
@@ -1297,6 +1330,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
       if (msg.model) state.model = msg.model;
       if (msg.mode) applyModeUi(msg.mode);
+      if (msg.role) applyRoleUi(msg.role);
       if (msg.endpoints) {
         epOpenrouter.value = msg.endpoints.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1";
         epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";

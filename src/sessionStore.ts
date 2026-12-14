@@ -3,6 +3,13 @@ import * as vscode from "vscode";
 import { ApprovalCardPayload } from "./vscodeTools";
 
 export type AgentMode = "agent" | "plan" | "ask";
+export type AgentRole = "coder" | "debugger" | "tester" | "reviewer" | "researcher" | "planner";
+
+const VALID_ROLES: ReadonlySet<string> = new Set(["coder", "debugger", "tester", "reviewer", "researcher", "planner"]);
+export function normalizeRole(raw?: string): AgentRole {
+  const r = String(raw || "coder").trim().toLowerCase();
+  return VALID_ROLES.has(r) ? (r as AgentRole) : "coder";
+}
 
 export interface SavedChatItem {
   kind: "message" | "tool" | "plan" | "card";
@@ -27,6 +34,7 @@ export interface SavedSession {
   createdAt: number;
   updatedAt: number;
   mode: AgentMode;
+  role?: AgentRole;
   provider: string;
   model: string;
   items: SavedChatItem[];
@@ -38,6 +46,7 @@ export interface SessionSummary {
   title: string;
   updatedAt: number;
   mode: AgentMode;
+  role?: AgentRole;
   turnCount: number;
   active: boolean;
 }
@@ -48,7 +57,7 @@ const MAX_SESSIONS = 20;
 const MAX_ITEMS = 150;
 const MAX_HISTORY_TURNS = 40;
 
-function makeSession(mode: AgentMode, provider: string, model: string): SavedSession {
+function makeSession(mode: AgentMode, provider: string, model: string, role: AgentRole = "coder"): SavedSession {
   const now = Date.now();
   return {
     id: `s-${now.toString(36)}-${crypto.randomBytes(3).toString("hex")}`,
@@ -56,6 +65,7 @@ function makeSession(mode: AgentMode, provider: string, model: string): SavedSes
     createdAt: now,
     updatedAt: now,
     mode,
+    role,
     provider,
     model,
     items: [],
@@ -87,6 +97,7 @@ function sanitizeLoadedSession(raw: SavedSession): SavedSession {
     createdAt: Number(raw.createdAt || Date.now()),
     updatedAt: Number(raw.updatedAt || Date.now()),
     mode: raw.mode === "plan" || raw.mode === "ask" ? raw.mode : "agent",
+    role: normalizeRole(raw.role),
     provider: String(raw.provider || "lmstudio"),
     model: String(raw.model || "auto"),
     items: items.slice(-MAX_ITEMS),
@@ -140,18 +151,20 @@ export class SessionStore {
         title: s.title,
         updatedAt: s.updatedAt,
         mode: s.mode,
+        role: normalizeRole(s.role),
         turnCount: s.items.filter((i) => i.kind === "message" && i.role === "user").length,
         active: s.id === this.activeId,
       }));
   }
 
-  recordUserPrompt(text: string, mode: AgentMode, provider: string, model: string): void {
+  recordUserPrompt(text: string, mode: AgentMode, provider: string, model: string, role?: AgentRole): void {
     const s = this.getActiveSession();
     const isFirst = s.items.every((i) => i.kind !== "message" || i.role !== "user");
     if (isFirst) {
       s.title = text.replace(/\s+/g, " ").trim().slice(0, 58) || "Chat";
     }
     s.mode = mode;
+    if (role) s.role = normalizeRole(role);
     s.provider = provider;
     s.model = model;
     s.updatedAt = Date.now();
@@ -262,9 +275,9 @@ export class SessionStore {
     void this.persist();
   }
 
-  startNewSession(mode: AgentMode, provider: string, model: string): SavedSession {
+  startNewSession(mode: AgentMode, provider: string, model: string, role: AgentRole = "coder"): SavedSession {
     this.sessions = this.sessions.filter((s) => s.items.length > 0);
-    const fresh = makeSession(mode, provider, model);
+    const fresh = makeSession(mode, provider, model, role);
     this.sessions.unshift(fresh);
     if (this.sessions.length > MAX_SESSIONS) {
       this.sessions = this.sessions.slice(0, MAX_SESSIONS);
@@ -298,9 +311,10 @@ export class SessionStore {
     return this.getActiveSession();
   }
 
-  updateActivePreferences(mode: AgentMode, provider: string, model: string): void {
+  updateActivePreferences(mode: AgentMode, provider: string, model: string, role?: AgentRole): void {
     const s = this.getActiveSession();
     s.mode = mode;
+    if (role) s.role = normalizeRole(role);
     s.provider = provider;
     s.model = model;
     void this.persist();

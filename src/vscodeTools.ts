@@ -195,6 +195,10 @@ export class VscodeToolHost implements vscode.Disposable {
         result = await this.toolDelete(callId, String(args.path || ""));
       } else if (kind === "run") {
         result = await this.toolRunTerminal(callId, String(args.command || ""), Boolean(args.risky));
+      } else if (kind === "diagnostics") {
+        result = await this.toolDiagnostics(args.path ? String(args.path) : undefined);
+      } else if (kind === "symbols") {
+        result = await this.toolSymbols(String(args.query || ""));
       } else {
         ok = false;
         errorMsg = `ERROR: Unsupported VS Code tool '${kind}'`;
@@ -303,6 +307,72 @@ export class VscodeToolHost implements vscode.Disposable {
       }
     }
     return hits.join("\n") || "No matches found.";
+  }
+
+  private async toolDiagnostics(filePath?: string): Promise<string> {
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    const entries: Array<[vscode.Uri, readonly vscode.Diagnostic[]]> = filePath
+      ? [[this.resolveSafeUri(filePath).uri, vscode.languages.getDiagnostics(this.resolveSafeUri(filePath).uri)]]
+      : vscode.languages.getDiagnostics();
+
+    const sevName = (s: vscode.DiagnosticSeverity): string => {
+      switch (s) {
+        case vscode.DiagnosticSeverity.Error: return "ERROR";
+        case vscode.DiagnosticSeverity.Warning: return "WARN";
+        case vscode.DiagnosticSeverity.Information: return "INFO";
+        default: return "HINT";
+      }
+    };
+
+    const rows: string[] = [];
+    for (const [uri, diags] of entries) {
+      if (!diags || diags.length === 0) continue;
+      const resolved = path.resolve(uri.fsPath);
+      if (resolved !== rootFs && !resolved.startsWith(rootFs + path.sep)) continue;
+      const rel = path.relative(rootFs, resolved).replace(/\\/g, "/");
+      if (isSecretRelPath(rel)) continue;
+      for (const d of diags) {
+        const ln = d.range.start.line + 1;
+        const col = d.range.start.character + 1;
+        const src = d.source ? `[${d.source}] ` : "";
+        rows.push(`${sevName(d.severity)} ${rel}:L${ln}:${col} ${src}${d.message.replace(/\s+/g, " ").trim().slice(0, 220)}`);
+        if (rows.length >= 120) {
+          rows.push("... (truncated at 120 diagnostics)");
+          return rows.join("\n");
+        }
+      }
+    }
+    return rows.join("\n") || "No diagnostics (errors/warnings) reported.";
+  }
+
+  private async toolSymbols(query: string): Promise<string> {
+    const q = query.trim();
+    if (!q) return "ERROR: 'symbols' requires a non-empty 'query' string.";
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    try {
+      const syms = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+        "vscode.executeWorkspaceSymbolProvider",
+        q
+      );
+      if (Array.isArray(syms) && syms.length > 0) {
+        const out: string[] = [];
+        for (const s of syms) {
+          const uri = s.location?.uri;
+          if (!uri) continue;
+          const resolved = path.resolve(uri.fsPath);
+          if (resolved !== rootFs && !resolved.startsWith(rootFs + path.sep)) continue;
+          const rel = path.relative(rootFs, resolved).replace(/\\/g, "/");
+          if (isSecretRelPath(rel)) continue;
+          const ln = (s.location.range?.start.line ?? 0) + 1;
+          out.push(`${rel}:${ln}: ${symbolKindName(s.kind)} ${s.name}`);
+          if (out.length >= 100) break;
+        }
+        if (out.length > 0) return out.join("\n");
+      }
+    } catch {
+      // Fallback to workspace text search below
+    }
+    return this.toolSearch(q, false, ".");
   }
 
   private async toolOutline(filePath: string): Promise<string> {

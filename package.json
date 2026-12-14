@@ -2,7 +2,7 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "engines": {
@@ -163,6 +163,19 @@
           ],
           "description": "Default mode selected in the HelloGemini panel (Agent, Plan, or Ask)."
         },
+        "hellogemini.defaultRole": {
+          "type": "string",
+          "default": "coder",
+          "enum": [
+            "coder",
+            "debugger",
+            "tester",
+            "reviewer",
+            "researcher",
+            "planner"
+          ],
+          "description": "Default specialist agent role selected in the HelloGemini chat panel."
+        },
         "hellogemini.defaultProvider": {
           "type": "string",
           "default": "lmstudio",
@@ -204,6 +217,9 @@
           "description": "Default model ID for OpenAI-compatible custom endpoint."
         }
       }
+    },
+    "configurationDefaults": {
+      "workbench.secondarySideBar.defaultVisibility": "visible"
     }
   },
   "devDependencies": {

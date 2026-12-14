@@ -107,6 +107,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   void sidecar.ensureStarted().catch((err) => {
     output.appendLine(`[ext] Initial sidecar start failed: ${err instanceof Error ? err.message : String(err)}`);
   });
+
+  if (!context.globalState.get<boolean>("hellogemini.openedDefaultSidebar")) {
+    await context.globalState.update("hellogemini.openedDefaultSidebar", true);
+    setTimeout(() => {
+      void chatProvider.openPanel();
+    }, 900);
+  }
 }
 
 export function deactivate(): void {

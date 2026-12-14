@@ -19,7 +19,59 @@ STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 BACKUP_ROOT = os.path.join(STATE_DIR, ".ai_backup")
 LOG_DIR = os.path.join(STATE_DIR, ".agent_logs")
 
-READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "git", "list_bg", "logs_bg", "mcp_list", "inspect_image"}
+READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "git", "list_bg", "logs_bg", "mcp_list", "inspect_image"}
+
+AGENT_ROLES = {
+    "coder": {
+        "id": "coder",
+        "name": "Coder",
+        "read_only": False,
+        "summary": "Autonomous coder: reads files, applies minimal diffs, runs tests",
+        "instruction": "Focus on implementing requested changes cleanly with minimal diffs and verifying syntax/tests.",
+    },
+    "debugger": {
+        "id": "debugger",
+        "name": "Debugger",
+        "read_only": False,
+        "summary": "Diagnostics & bug fixer: inspects errors, traces root cause, patches & re-tests",
+        "instruction": "Start by checking 'diagnostics', relevant code, and tests to find the exact root cause before making a minimal fix and re-verifying.",
+    },
+    "tester": {
+        "id": "tester",
+        "name": "Tester",
+        "read_only": False,
+        "summary": "Test engineer: writes targeted unit/integration tests and runs them",
+        "instruction": "Inspect existing tests and target modules, add focused test cases covering edge cases, and execute test commands to verify pass/fail.",
+    },
+    "reviewer": {
+        "id": "reviewer",
+        "name": "Reviewer",
+        "read_only": True,
+        "summary": "Read-only code & security reviewer: audits diffs, diagnostics, bugs & edge cases",
+        "instruction": "Read-only review mode: inspect 'git' diff/status, 'diagnostics', and source carefully; report concrete bugs, regressions, security risks, and missing tests with file:line citations.",
+    },
+    "researcher": {
+        "id": "researcher",
+        "name": "Researcher",
+        "read_only": True,
+        "summary": "Read-only codebase explorer: maps symbols, architecture & call sites",
+        "instruction": "Read-only research mode: use 'symbols', 'outline', 'search', 'list', and 'read' to trace how components work and answer with exact file:line citations.",
+    },
+    "planner": {
+        "id": "planner",
+        "name": "Planner",
+        "read_only": True,
+        "summary": "Read-only architect: produces structured step-by-step plans before editing",
+        "instruction": "Read-only planning mode: inspect key files first, then emit a 'plan' action and a structured Markdown implementation roadmap.",
+    },
+}
+
+
+def list_agent_roles():
+    return [
+        {"id": r["id"], "name": r["name"], "read_only": r["read_only"], "summary": r["summary"]}
+        for r in AGENT_ROLES.values()
+    ]
 RISKY_PATTERNS = (
     r"\brm\s+-[rf]{1,2}\b",
     r"\bdel\s+/[^\n]*[fsq]",
@@ -94,8 +146,10 @@ Available actions:
 - {{"action":"list","dir":"."}}
 - {{"action":"search","text":"...","regex":false,"path":"."}}
 - {{"action":"outline","path":"..."}}
+- {{"action":"symbols","query":"..."}}
+- {{"action":"diagnostics","path":""}}  (workspace or single-file compiler/LSP errors & warnings)
 - {{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES}}}
-- {{"action":"edit","path":"...","edits":[{{"find":"exact text","replace":"new text"}}]}}
+- {{"action":"edit","path":"...","edits":[{{"find":"exact text","replace":"new text"}}]}}  (also supports line-based {{"line":1,"insert":"..."}} or {{"start_line":1,"end_line":2,"replace":"..."}})
 - {{"action":"write","path":"...","content":"full file"}}
 - {{"action":"delete","path":"..."}}
 - {{"action":"git","args":"status --short"}}
@@ -136,6 +190,8 @@ AGENT_TOOLS = [
     {"name": "list", "description": "List files in workspace", "parameters": {"type": "object", "properties": {"dir": {"type": "string"}}}},
     {"name": "search", "description": "Search text or regex", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "regex": {"type": "boolean"}, "path": {"type": "string"}}, "required": ["text"]}},
     {"name": "outline", "description": "List symbols in a file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "symbols", "description": "Search workspace symbols via LSP", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {"name": "diagnostics", "description": "Get IDE compiler/linter errors and warnings", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}},
     {"name": "read", "description": "Read line range from a file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}, "required": ["path"]}},
     {"name": "edit", "description": "Apply exact find/replace hunks", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}}, "required": ["path", "edits"]}},
     {"name": "write", "description": "Write full file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
@@ -171,6 +227,27 @@ class AgentHooks:
 
     def is_cancelled(self):
         return False
+
+
+class _ReadOnlyProxyHooks(AgentHooks):
+    def __init__(self, parent_hooks):
+        self._parent = parent_hooks
+        self.has_vscode_tools = bool(getattr(parent_hooks, "has_vscode_tools", False))
+
+    def emit(self, event, data=None):
+        if self._parent and event in ("subagent", "usage"):
+            self._parent.emit(event, data)
+
+    def confirm(self, kind, title, details="", allow_all=True, force_manual=False, session=None):
+        return False
+
+    def vscode_tool_call(self, kind, args=None):
+        if not self._parent or kind not in {"list", "search", "outline", "read", "read_raw", "diagnostics", "symbols"}:
+            return None
+        return self._parent.vscode_tool_call(kind, args)
+
+    def is_cancelled(self):
+        return bool(self._parent and self._parent.is_cancelled())
 
 
 class CliHooks(AgentHooks):
@@ -387,7 +464,52 @@ def _fuzzy_replace_once(content, find_str, replace_str):
         i = matches[0]
         rep_block = norm_rep + ("\n" if norm_rep and not norm_rep.endswith("\n") and doc_lines[i + span - 1].endswith("\n") else "")
         return "".join(doc_lines[:i]) + rep_block + "".join(doc_lines[i + span:]), None
-    return None, "Target text not found in file. Run 'read' first to check exact contents."
+    return None, "Target text not found in file. Run 'read' to verify exact lines, or use line-based edit: {\"line\":1,\"insert\":\"...\"} or {\"start_line\":1,\"end_line\":2,\"replace\":\"...\"}."
+
+
+def _apply_line_edit(content, hunk):
+    """Apply 1-based line insert (line/after_line + insert) or line-range replace (start_line + end_line + replace)."""
+    norm_doc = content.replace("\r\n", "\n")
+    lines = norm_doc.splitlines(keepends=True)
+    total = len(lines)
+
+    if "insert" in hunk and ("line" in hunk or "after_line" in hunk):
+        ins_raw = str(hunk.get("insert") or "").replace("\r\n", "\n")
+        if ins_raw and not ins_raw.endswith("\n"):
+            ins_raw += "\n"
+        if "after_line" in hunk:
+            try:
+                after_ln = max(0, int(hunk["after_line"]))
+            except (TypeError, ValueError):
+                return None, "'after_line' must be an integer."
+            idx = min(after_ln, total)
+        else:
+            try:
+                ln = max(1, int(hunk["line"]))
+            except (TypeError, ValueError):
+                return None, "'line' must be an integer."
+            idx = min(ln - 1, total)
+        if idx > 0 and idx == total and lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.insert(idx, ins_raw)
+        return "".join(lines), None
+
+    if "start_line" in hunk and "replace" in hunk:
+        try:
+            s_ln = max(1, int(hunk["start_line"]))
+            e_ln = int(hunk.get("end_line") or s_ln)
+        except (TypeError, ValueError):
+            return None, "'start_line' and 'end_line' must be integers."
+        if e_ln < s_ln or s_ln > max(total, 1):
+            return None, f"Invalid line range {s_ln}-{e_ln} for file with {total} lines."
+        e_ln = min(e_ln, total)
+        rep = str(hunk.get("replace") or "").replace("\r\n", "\n")
+        if rep and not rep.endswith("\n") and (e_ln < total or (lines and lines[e_ln - 1].endswith("\n"))):
+            rep += "\n"
+        new_lines = lines[:s_ln - 1] + ([rep] if rep else []) + lines[e_ln:]
+        return "".join(new_lines), None
+
+    return None, None
 
 
 def outline_file(path, root=None):
@@ -624,8 +746,8 @@ def tool(a, session=None, hooks=None, read_only=False):
     base_root = (session or {}).get("root") or ROOT
     kind = a.get("action")
 
-    if read_only and kind not in {"plan", "list", "search", "outline", "read", "git", "done"}:
-        return f"ERROR: Plan mode is read-only — cannot run '{kind}'. Switch to Agent mode to edit files or execute commands."
+    if read_only and kind not in {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "git", "done"}:
+        return f"ERROR: Read-only role/mode cannot run '{kind}'. Switch to Coder/Agent mode to edit files or run commands."
 
     if kind == "plan":
         goal = str(a.get("goal") or "").strip()
@@ -694,6 +816,26 @@ def tool(a, session=None, hooks=None, read_only=False):
                 return res_vc
         return outline_file(a["path"], root=base_root)
 
+    if kind == "diagnostics":
+        target = str(a.get("path") or "").strip()
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("diagnostics", {"path": target})
+            if res_vc is not None:
+                return res_vc
+        files_to_chk = [target] if target else list(iter_files(".", root=base_root))[:80]
+        probs = g.check_syntax(files_to_chk, root=base_root)
+        return "\n".join(probs) if probs else "No syntax diagnostics found."
+
+    if kind == "symbols":
+        q = str(a.get("query") or a.get("text") or "").strip()
+        if not q:
+            return "ERROR: 'symbols' requires a non-empty 'query'."
+        if getattr(hooks, "has_vscode_tools", False):
+            res_vc = hooks.vscode_tool_call("symbols", {"query": q})
+            if res_vc is not None:
+                return res_vc
+        return tool({"action": "search", "text": q, "path": "."}, session=session, hooks=hooks, read_only=True)
+
     if kind == "read":
         if not a.get("path"):
             return "ERROR: 'read' requires 'path'."
@@ -740,9 +882,14 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'edit' requires 'path'."
         hunks = a.get("edits")
         if not hunks:
-            if "find" not in a or "replace" not in a:
-                return "ERROR: 'edit' requires an 'edits' list or 'find' + 'replace'."
-            hunks = [{"find": a["find"], "replace": a["replace"]}]
+            if "find" in a and "replace" in a:
+                hunks = [{"find": a["find"], "replace": a["replace"]}]
+            elif ("line" in a or "after_line" in a) and "insert" in a:
+                hunks = [{k: a[k] for k in ("line", "after_line", "insert") if k in a}]
+            elif "start_line" in a and "replace" in a:
+                hunks = [{k: a[k] for k in ("start_line", "end_line", "replace") if k in a}]
+            else:
+                return "ERROR: 'edit' requires 'edits', 'find'+'replace', or 'line'+'insert'."
         if not isinstance(hunks, list):
             return "ERROR: 'edits' must be a list."
         if getattr(hooks, "has_vscode_tools", False):
@@ -752,9 +899,13 @@ def tool(a, session=None, hooks=None, read_only=False):
         else:
             work = read_raw(path, root=base_root)
         for idx, h in enumerate(hunks, 1):
-            if not isinstance(h, dict) or "find" not in h or "replace" not in h:
-                return f"ERROR: Hunk #{idx} must include both 'find' and 'replace'."
-            updated, err = _fuzzy_replace_once(work, h["find"], h["replace"])
+            if not isinstance(h, dict):
+                return f"ERROR: Hunk #{idx} must be a JSON object."
+            updated, err = _apply_line_edit(work, h)
+            if updated is None and err is None:
+                if "find" not in h or "replace" not in h:
+                    return f"ERROR: Hunk #{idx} must include 'find'+'replace', 'line'+'insert', or 'start_line'+'replace'."
+                updated, err = _fuzzy_replace_once(work, h["find"], h["replace"])
             if err:
                 return f"ERROR: Hunk #{idx}: {err}"
             work = updated
@@ -851,7 +1002,11 @@ def tool(a, session=None, hooks=None, read_only=False):
         goal = str(a.get("goal") or "").strip()
         if not goal:
             return "ERROR: 'delegate' ke liye 'goal' chahiye"
-        return run_subagent(role, goal, root=base_root, hooks=hooks)
+        return run_subagent(
+            role, goal, root=base_root, hooks=hooks,
+            provider=(session or {}).get("provider", "auto"),
+            prefer_model=(session or {}).get("pin_model"),
+        )
 
     if kind == "worktree":
         goal = str(a.get("goal") or "").strip()
@@ -1093,10 +1248,11 @@ def compact_history(history, session=None, hooks=None, provider="auto"):
     return [f"[COMPACTED MEMORY]\n{summary.strip()}"] + recent
 
 
-def run_subagent(role, goal, root=None, hooks=None, provider="auto"):
+def run_subagent(role, goal, root=None, hooks=None, provider="auto", prefer_model=None):
     base_root = root or ROOT
     if hooks:
         hooks.emit("subagent", {"role": role, "message": f"Started: {goal[:100]}"})
+    proxy_hooks = _ReadOnlyProxyHooks(hooks)
     ctx = load_project_context(base_root)
     sub_hist = [f"USER ({role} task): {goal}"]
     findings = ""
@@ -1104,7 +1260,7 @@ def run_subagent(role, goal, root=None, hooks=None, provider="auto"):
         if hooks and hooks.is_cancelled():
             return "subagent cancelled"
         prompt = f"PROJECT CONTEXT:\n{ctx}\n\n" + "\n\n".join(sub_hist)[-60_000:]
-        txt = providers.call_llm(prompt, SUBAGENT_SYSTEM, provider=provider, tier="fast")
+        txt = providers.call_llm(prompt, SUBAGENT_SYSTEM, provider=provider, tier="fast", prefer_model=prefer_model)
         if not txt:
             break
         obj = g.parse_json(txt)
@@ -1122,7 +1278,7 @@ def run_subagent(role, goal, root=None, hooks=None, provider="auto"):
             if act.get("action") == "done":
                 done_msg = str(act.get("message") or "")
                 break
-            out_parts.append(f"[{act.get('action')} {act.get('path') or act.get('text') or ''}]\n{tool(act, session={'root': base_root, 'read_files': set(), 'edited': set(), 'orig': {}, 'created': set(), 'stamp': 'sub'}, hooks=AgentHooks(), read_only=True)}")
+            out_parts.append(f"[{act.get('action')} {act.get('path') or act.get('text') or act.get('query') or ''}]\n{tool(act, session={'root': base_root, 'read_files': set(), 'edited': set(), 'orig': {}, 'created': set(), 'stamp': 'sub', 'provider': provider, 'pin_model': prefer_model}, hooks=proxy_hooks, read_only=True)}")
         if done_msg is not None:
             findings = done_msg
             break
@@ -1262,6 +1418,84 @@ def write_audit_log(session, entries):
         pass
 
 
+def _is_small_local_model(provider, pin_model=None, tier="fast"):
+    prov = str(provider or "auto").strip().lower()
+    if prov not in ("ollama", "lmstudio"):
+        return False
+    chosen = str(pin_model or "").strip()
+    if not chosen or chosen in ("auto", "fast", "smart"):
+        ms = providers.provider_models(prov, tier=tier)
+        chosen = ms[0] if ms else ""
+    if not chosen:
+        return True
+    return bool(re.search(r"(?:^|[-_/:])(?:0\.5|1|1\.5|1\.7|2|3|4)b(?:[-_/:]|$)", chosen, re.I))
+
+
+_PLACEHOLDER_PATHS = {
+    "TARGET_FILE", "NEW_FILE", "QUERY", "YOUR_FILE", "FILE_PATH",
+    "<file>", "<file_path>", "<exact_file_path>", "<path>", "path/to/file", "...",
+}
+
+
+def _infer_task_file(task: str) -> str:
+    m = re.search(r"(?<![A-Za-z0-9_])([A-Za-z0-9_.\-/\\]+\.[A-Za-z0-9]{1,8})(?![A-Za-z0-9_])", str(task or ""))
+    if m:
+        cand = m.group(1).strip("./\\")
+        if cand and "." in cand and not cand.startswith("http"):
+            return cand
+    return "<exact_file_path>"
+
+
+def _build_system_prompt(mode, role_id, small_local=False, sample_file="<exact_file_path>"):
+    role_spec = AGENT_ROLES.get(role_id) or AGENT_ROLES["coder"]
+    read_only = (mode == "plan") or bool(role_spec.get("read_only"))
+    eg_file = sample_file or "<exact_file_path>"
+    if small_local and mode != "plan":
+        if read_only:
+            return (
+                f"You are {role_spec['name']} (READ-ONLY) working in this project on {sys.platform}.\n"
+                f"{role_spec['instruction']}\n"
+                "Reply ONLY with ONE valid JSON object:\n"
+                '{"action":"list","dir":"."}\n'
+                f'{{"action":"read","path":{json.dumps(eg_file)},"start":1,"end":120}}\n'
+                '{"action":"search","text":"<keyword>","path":"."}\n'
+                '{"action":"diagnostics","path":""}\n'
+                '{"action":"git","args":"status --short"}\n'
+                '{"action":"done","message":"concrete findings"}\n'
+                "Inspect the requested files/diagnostics first (never repeat the same read), then reply done with real facts."
+            )
+        return (
+            f"You are {role_spec['name']}, a coding agent editing files in this project on {sys.platform}.\n"
+            f"{role_spec['instruction']}\n"
+            "Reply ONLY with ONE valid JSON object:\n"
+            f'{{"action":"read","path":{json.dumps(eg_file)},"start":1,"end":120}}\n'
+            f'{{"action":"edit","path":{json.dumps(eg_file)},"line":1,"insert":"# comment"}}\n'
+            f'{{"action":"edit","path":{json.dumps(eg_file)},"start_line":5,"end_line":7,"replace":"def new_fn():\\n    pass"}}\n'
+            '{"action":"write","path":"<new_file_path>","content":"print(\\"ok\\")\\n"}\n'
+            f'{{"action":"run","command":"python -m py_compile {eg_file}"}}\n'
+            '{"action":"diagnostics","path":""}\n'
+            '{"action":"done","message":"<brief summary>"}\n'
+            "RULES:\n"
+            "1. Always operate ONLY on the real file path named in the user prompt (NEVER pass literal placeholders).\n"
+            "2. To modify an existing file, prefer {\"action\":\"edit\",\"path\":\"...\",\"line\":N,\"insert\":\"...\"} or start_line/end_line/replace.\n"
+            "3. Use \"write\" ONLY for brand new files (NEVER call \"write\" after \"edit\" succeeds).\n"
+            "4. NEVER send action='done' claiming edits succeeded until 'edit' or 'write' actually succeeded.\n"
+            "5. Once your requested edit succeeds, immediately reply {\"action\":\"done\",\"message\":\"Completed edit.\"}."
+        )
+    if mode == "plan" or role_spec.get("id") == "planner":
+        return PLAN_SYSTEM + f"\nRole focus: {role_spec['instruction']}"
+    if role_spec.get("read_only"):
+        return (
+            f"You are acting as {role_spec['name']} (READ-ONLY) inside one project folder on {sys.platform}.\n"
+            f"{role_spec['instruction']}\n"
+            "You CANNOT edit files or run mutating commands. Use list, search, outline, symbols, read, diagnostics, and git, then reply:\n"
+            '{"action":"done","message":"detailed findings with file:line citations"}'
+        )
+    if role_spec.get("id") != "coder":
+        return SYSTEM + f"\n\nActive Specialist Role — {role_spec['name']}:\n{role_spec['instruction']}"
+    return SYSTEM
+
+
 ASK_SYSTEM = """You are a senior software architect & coding assistant.
 Answer the user's question clearly, concisely, and accurately using the provided project context and @referenced files.
 Do NOT output JSON tool wrappers — reply in clear Markdown (code snippets with file paths/line hints when helpful)."""
@@ -1372,7 +1606,12 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     mode = str(state.get("mode") or "agent").strip().lower()
     if mode not in ("agent", "plan", "ask"):
         mode = "agent"
-    if mode == "agent" and not getattr(hooks, "has_vscode_tools", False):
+    role_id = str(state.get("role") or "coder").strip().lower()
+    if role_id not in AGENT_ROLES:
+        role_id = "coder"
+    role_spec = AGENT_ROLES[role_id]
+    effective_ro = (mode == "plan") or bool(role_spec.get("read_only"))
+    if mode == "agent" and not effective_ro and not getattr(hooks, "has_vscode_tools", False):
         checkpoint(task, root=base_root, hooks=hooks)
     t0 = time.time()
     at_context = expand_at_mentions(task, root=base_root)
@@ -1386,8 +1625,9 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         ask_prompt = f"PROJECT CONTEXT:\n{proj_ctx}\n" + (f"\n{at_context}\n" if at_context else "") + "\nCONVERSATION:\n" + "\n\n".join(recent)[-120_000:]
         use_prov = state.get("provider", "auto")
         use_tier = "smart" if state.get("force_smart") else "fast"
-        hooks.emit("thinking", {"step": 1, "max_steps": 1, "tier": use_tier, "provider": use_prov, "mode": "ask"})
-        ans = providers.call_llm(ask_prompt, ASK_SYSTEM, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"),
+        ask_sys = ASK_SYSTEM if role_id == "coder" else f"{ASK_SYSTEM}\nActive Specialist Role ({role_spec['name']}): {role_spec['instruction']}"
+        hooks.emit("thinking", {"step": 1, "max_steps": 1, "tier": use_tier, "provider": use_prov, "mode": "ask", "role": role_id})
+        ans = providers.call_llm(ask_prompt, ask_sys, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"),
                                  response_mime=None, temperature=temp, max_out=max_out, on_chunk=chunk_cb, images=images)
         u = g.last_usage()
         if u:
@@ -1419,10 +1659,15 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "auto_writes": bool(state.get("auto_writes")),
         "verified_once": False,
         "task_diffs": [],
+        "provider": state.get("provider", "auto"),
+        "pin_model": state.get("pin_model"),
+        "role": role_id,
+        "nudge_no_edit": 0,
     }
+    sample_file = _infer_task_file(task)
     audit = [{"ts": time.time(), "event": "task_start", "task": task}]
     history.append(f"USER: {task}")
-    last_ro_sig, fail_streak = None, 0
+    last_ro_sig, seen_ro_sigs, last_err_sig, fail_streak = None, set(), None, 0
     max_steps = int(state.get("max_steps") or MAX_STEPS)
     result_summary = {"status": "max_steps", "message": "", "edited": [], "secs": 0.0}
 
@@ -1452,8 +1697,9 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
 
         use_prov = state.get("provider", "auto")
         use_tools = AGENT_TOOLS if state.get("native_tools") else None
-        sys_prompt = PLAN_SYSTEM if mode == "plan" else SYSTEM
-        hooks.emit("thinking", {"step": step, "max_steps": max_steps, "tier": use_tier, "provider": use_prov, "mode": mode})
+        small_local = _is_small_local_model(use_prov, state.get("pin_model"), tier=use_tier)
+        sys_prompt = _build_system_prompt(mode, role_id, small_local=small_local, sample_file=sample_file)
+        hooks.emit("thinking", {"step": step, "max_steps": max_steps, "tier": use_tier, "provider": use_prov, "mode": mode, "role": role_id})
         text = providers.call_llm(full_prompt, sys_prompt, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"), tools=use_tools, on_chunk=chunk_cb, temperature=temp, max_out=max_out, images=(images if step == 1 else None))
         if not text:
             err_detail = providers.last_error() or "LLM reply nahi mila"
@@ -1527,7 +1773,18 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
             if kind == "done":
                 done_msg = str(act.get("message") or "")
                 verified = act.get("verified") or []
-                if state.get("verify_enabled", True) and session["edited"] and not session["verified_once"]:
+                if (not effective_ro and mode == "agent" and not session["edited"] and int(session.get("nudge_no_edit") or 0) < 2
+                        and re.search(r"\b(add|edit|update|create|write|modify|fix|change|comment|rename|delete|refactor|insert|append|replace)\b", task, re.I)
+                        and not re.search(r"\b(cannot|can't|impossible|not found|failed|no change|already present|already exists)\b", done_msg, re.I)):
+                    session["nudge_no_edit"] = int(session.get("nudge_no_edit") or 0) + 1
+                    hint_p = sample_file if sample_file != "<exact_file_path>" else "..."
+                    batch_outputs.append(
+                        f'VERIFIER: No file was edited yet because neither "edit" nor "write" succeeded. '
+                        f'Execute {{"action":"edit","path":{json.dumps(hint_p)},"line":1,"insert":"..."}} or {{"action":"write","path":{json.dumps(hint_p)},"content":"..."}} now.'
+                    )
+                    step_err = True
+                    break
+                if state.get("verify_enabled", True) and session["edited"] and not session["verified_once"] and not small_local:
                     session["verified_once"] = True
                     passed, fb = verify_before_done(task, done_msg, session, root=base_root, hooks=hooks, provider=state.get("provider", "auto"))
                     if not passed:
@@ -1537,14 +1794,41 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                 done_hit = {"message": done_msg, "verified": verified}
                 break
 
-            sig = (kind, str(act.get("path") or act.get("text") or ""), act.get("start"), act.get("end"))
-            if len(batch) == 1 and kind in READ_ONLY_ACTIONS and sig == last_ro_sig:
+            raw_p = str(act.get("path") or "").strip()
+            if raw_p in _PLACEHOLDER_PATHS:
                 step_err = True
-                batch_outputs.append("RESULT: ye inspect step abhi upar chala chuke ho — RESULT dekh ke agla step (edit/write/run/done) chuno")
+                hint_p = sample_file if sample_file != "<exact_file_path>" else "the real filename from the prompt"
+                bad_msg = f"ERROR: Do NOT pass placeholder '{raw_p}'. Use '{hint_p}' instead."
+                hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": bad_msg})
+                batch_outputs.append(bad_msg)
+                break
+
+            sig = (kind, str(act.get("path") or act.get("text") or ""), act.get("start"), act.get("end"))
+            act_key = json.dumps(act, sort_keys=True, ensure_ascii=False)
+            already_read_full = (
+                small_local
+                and kind == "read"
+                and raw_p
+                and raw_p.strip("./\\") in session.get("read_files", set())
+                and not session.get("edited")
+            )
+            if len(batch) == 1 and kind in READ_ONLY_ACTIONS and (sig == last_ro_sig or sig in seen_ro_sigs or already_read_full):
+                step_err = True
+                batch_outputs.append("RESULT: Already read/inspected this unchanged target. Use the result above and call the next action (edit/write/diagnostics/done).")
+                break
+            if act_key == last_err_sig:
+                step_err = True
+                dup_msg = (
+                    "ERROR: Duplicate failed action blocked. Earlier edit succeeded — reply {\"action\":\"done\",\"message\":\"Completed edits.\"} now."
+                    if session["edited"]
+                    else "ERROR: Duplicate failed action blocked — fix the action/arguments or choose a different step."
+                )
+                hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": dup_msg})
+                batch_outputs.append(dup_msg)
                 break
 
             try:
-                res = str(tool(act, session=session, hooks=hooks, read_only=(mode == "plan")))
+                res = str(tool(act, session=session, hooks=hooks, read_only=effective_ro))
             except Exception as e:
                 res = f"ERROR: {e}"
 
@@ -1554,7 +1838,17 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
             bad = res.startswith("ERROR:") or "syntax toot gaya" in res
             if kind == "run" and res.startswith("exit code ") and not res.startswith("exit code 0\n"):
                 bad = True
-            batch_outputs.append(f"[{kind} {target_lbl}]\n{res}" if len(batch) > 1 else res)
+            last_err_sig = act_key if bad else None
+            hist_res = res
+            if not bad and kind in ("edit", "write") and not res.startswith("Cancelled:") and res != "user ne mana kiya":
+                seen_ro_sigs.clear()
+            elif not bad and kind in READ_ONLY_ACTIONS:
+                seen_ro_sigs.add(sig)
+            if not bad and small_local and kind in ("edit", "write") and not res.startswith("Cancelled:") and res != "user ne mana kiya":
+                hist_res += "\n[Edit applied cleanly. If no more edits remain, reply {\"action\":\"done\",\"message\":\"Completed edit.\"}]"
+            elif not bad and small_local and effective_ro and step >= 2 and (kind == "diagnostics" or (kind == "read" and session.get("read_files"))):
+                hist_res += "\n[Inspection complete. Reply {\"action\":\"done\",\"message\":\"<concise findings>\"} now.]"
+            batch_outputs.append(f"[{kind} {target_lbl}]\n{hist_res}" if len(batch) > 1 else hist_res)
             audit.append({"ts": time.time(), "step": step, "action": act, "error": bad, "usage": u})
 
             if bad or res == "user ne mana kiya" or res.startswith("Cancelled:"):

@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import { getChatWebviewHtml } from "./chatWebviewHtml";
 import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
-import { AgentMode, SessionStore } from "./sessionStore";
+import { AgentMode, AgentRole, normalizeRole, SessionStore } from "./sessionStore";
 import { SidecarClient, SidecarHealth } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
 
@@ -13,6 +13,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private selectedProvider: string;
   private selectedModel = "auto";
   private selectedMode: AgentMode;
+  private selectedRole: AgentRole;
   private readonly store: SessionStore;
 
   constructor(
@@ -26,6 +27,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.selectedProvider = cfg.get<string>("defaultProvider", "lmstudio") || "lmstudio";
     const m = cfg.get<string>("defaultMode", "agent");
     this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
+    this.selectedRole = normalizeRole(cfg.get<string>("defaultRole", "coder"));
 
     this.store = new SessionStore(context.workspaceState, this.selectedProvider, this.selectedMode);
     const active = this.store.getActiveSession();
@@ -33,6 +35,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedProvider = active.provider || this.selectedProvider;
       this.selectedModel = active.model || this.selectedModel;
       this.selectedMode = active.mode || this.selectedMode;
+      this.selectedRole = normalizeRole(active.role || this.selectedRole);
     }
 
     this.sidecar.onSseEvent((evt) => {
@@ -117,7 +120,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     };
 
     const nonce = crypto.randomBytes(16).toString("hex");
-    webviewView.webview.html = getChatWebviewHtml(nonce, this.selectedProvider, this.selectedMode);
+    webviewView.webview.html = getChatWebviewHtml(nonce, this.selectedProvider, this.selectedMode, this.selectedRole);
 
     webviewView.webview.onDidReceiveMessage((msg) => {
       void this.handleMessage(msg);
@@ -139,7 +142,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
   async newChat(): Promise<void> {
     this.toolHost.cancelAllPending();
-    this.store.startNewSession(this.selectedMode, this.selectedProvider, this.selectedModel);
+    this.store.startNewSession(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
     try {
       await this.sidecar.request("POST", "/api/chat/new", {});
     } catch (err) {
@@ -168,9 +171,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.post({
         type: "hydrate",
         providers: health.providers || [],
+        roles: health.roles || [],
         keyStatus,
         endpoints,
         mode: this.selectedMode,
+        role: this.selectedRole,
         provider: this.selectedProvider,
         model: this.selectedModel,
         activeSession: active,
@@ -185,9 +190,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.post({
         type: "hydrate",
         providers: [],
+        roles: [],
         keyStatus: await this.secretManager.getKeyStatusForUi(),
         endpoints: this.secretManager.getEndpointEnv(),
         mode: this.selectedMode,
+        role: this.selectedRole,
         provider: this.selectedProvider,
         model: this.selectedModel,
         activeSession: active,
@@ -209,18 +216,21 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const model = String(msg.model || "auto").trim();
       const modeRaw = String(msg.mode || this.selectedMode || "agent").trim().toLowerCase();
       const mode: AgentMode = modeRaw === "plan" || modeRaw === "ask" ? modeRaw : "agent";
+      const role = normalizeRole(String(msg.role || this.selectedRole || "coder"));
       if (!text) return;
 
       this.selectedProvider = provider;
       this.selectedModel = model;
       this.selectedMode = mode;
-      this.store.recordUserPrompt(text, mode, provider, model);
+      this.selectedRole = role;
+      this.store.recordUserPrompt(text, mode, provider, model, role);
       this.post({ type: "sessionsUpdated", sessions: this.store.listSummaries() });
 
       try {
         await this.sidecar.request("POST", "/api/task", {
           task: text,
           mode,
+          role,
           provider,
           pin_model: model,
           auto_writes: false,
@@ -271,6 +281,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       if (!restored) return;
       this.toolHost.cancelAllPending();
       this.selectedMode = restored.mode;
+      this.selectedRole = normalizeRole(restored.role);
       this.selectedProvider = restored.provider;
       this.selectedModel = restored.model;
       await this.syncSidecarHistory();
@@ -317,10 +328,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (t === "selectMode") {
       const m = String(msg.mode || "agent").trim().toLowerCase();
       this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
-      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
       await vscode.workspace.getConfiguration("hellogemini").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { mode: this.selectedMode });
+      } catch {
+        // Ignore if offline
+      }
+      return;
+    }
+
+    if (t === "selectRole") {
+      this.selectedRole = normalizeRole(String(msg.role || "coder"));
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
+      await vscode.workspace.getConfiguration("hellogemini").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
+      try {
+        await this.sidecar.request("POST", "/api/settings", { role: this.selectedRole });
       } catch {
         // Ignore if offline
       }
@@ -331,10 +354,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const provider = String(msg.provider || "lmstudio");
       this.selectedProvider = provider;
       this.selectedModel = "auto";
-      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
       await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { provider });
+        if (provider === "lmstudio" || provider === "ollama" || provider === "openrouter" || provider === "custom") {
+          await this.sidecar.request("POST", "/api/providers/sync", { provider }, 4000);
+          await this.refreshHydration();
+        }
       } catch {
         // Ignore if offline
       }
@@ -343,7 +370,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
     if (t === "selectModel") {
       this.selectedModel = String(msg.model || "auto");
-      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel);
+      this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
       return;
     }
 

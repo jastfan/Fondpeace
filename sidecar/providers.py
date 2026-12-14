@@ -262,14 +262,29 @@ def _read_env_dict():
     return vals
 
 
+def _filter_chat_models(ids, embed_ids=None):
+    embed_set = set(embed_ids or ())
+    chat_ids = [
+        mid for mid in (ids or [])
+        if mid not in embed_set
+        and not any(tok in str(mid).lower() for tok in ("embed", "bge-", "e5-", "nomic-embed", "mxbai-embed"))
+    ]
+    return chat_ids or list(ids or [])
+
+
 def _load_models_cache():
     if os.path.isfile(MODELS_CACHE_PATH):
         try:
             with open(MODELS_CACHE_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, dict):
+                    cached_models = {
+                        k: _filter_chat_models(v)
+                        for k, v in (data.get("models") or {}).items()
+                        if isinstance(v, list)
+                    }
                     with _LOCK:
-                        PSTATE["live_models"].update(data.get("models") or {})
+                        PSTATE["live_models"].update(cached_models)
                         PSTATE["no_tools_models"].update(data.get("no_tools") or {})
         except Exception:
             pass
@@ -352,19 +367,21 @@ def _fetch_models_catalog(url, key="", timeout=3.5):
             items = data["models"]
     elif isinstance(data, list):
         items = data
-    ids, no_tools = [], []
+    ids, no_tools, embed_ids = [], [], set()
     for m in items:
         if isinstance(m, dict):
             mid = m.get("id") or m.get("name")
             if not mid:
                 continue
             ids.append(mid)
+            if "embed" in str(m.get("type") or "").lower():
+                embed_ids.add(mid)
             sp = m.get("supported_parameters")
             if isinstance(sp, list) and "tools" not in sp:
                 no_tools.append(mid)
         elif m:
             ids.append(str(m))
-    return ids, no_tools
+    return _filter_chat_models(ids, embed_ids), no_tools
 
 
 def _fetch_models_url(url, key="", timeout=2.5):
@@ -519,10 +536,10 @@ def provider_models(pid, tier="fast"):
     spec = PROVIDER_SPECS.get(pid, {})
     env_m = _unq(env.get(f"{pid.upper()}_MODEL"))
     custom = [m.strip() for m in env_m.split(",") if m.strip()] if env_m else []
-    if pid == "openrouter" and live:
-        return list(dict.fromkeys(custom + live))
+    if pid in ("openrouter", "ollama", "lmstudio") and live:
+        return list(dict.fromkeys(custom + _filter_chat_models(live)))
     base = spec.get("smart_models" if tier == "smart" else "fast_models", [])
-    return list(dict.fromkeys(custom + live + list(base)))
+    return list(dict.fromkeys(custom + _filter_chat_models(live) + list(base)))
 
 
 def list_providers_status():
@@ -627,10 +644,10 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
     req_timeout = max(g.TIMEOUT, 180) if is_local_p else g.TIMEOUT
 
     body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": min(int(max_out or 8192), 16384)}
-    if tools and pid in ("openai", "groq", "openrouter", "deepseek", "mistral", "xai", "github", "9router", "litellm"):
+    if tools and pid in ("openai", "groq", "openrouter", "deepseek", "mistral", "xai", "github", "9router", "litellm", "ollama", "lmstudio"):
         body["tools"] = _to_openai_tools(tools)
         body["tool_choice"] = "auto"
-    elif response_mime == "application/json" and pid in ("openai", "groq", "deepseek", "mistral", "openrouter", "xai", "cerebras", "9router", "ollama"):
+    elif response_mime == "application/json" and pid in ("openai", "groq", "deepseek", "mistral", "openrouter", "xai", "cerebras", "9router", "ollama", "lmstudio", "custom"):
         body["response_format"] = {"type": "json_object"}
 
     t0 = time.time()
@@ -823,7 +840,7 @@ def test_provider(pid, model=None):
         return {"ok": True, "provider": pid, "model": u.get("model", model or "auto"),
                 "secs": round(time.time() - t0, 2), "reply": txt[:120]}
     return {"ok": False, "provider": pid, "secs": round(time.time() - t0, 2),
-            "error": "No working key or endpoint reachable"}
+            "error": last_error() or "No working key or endpoint reachable"}
 
 
 def call_llm(prompt, system, *, provider="auto", tier="fast", prefer_model=None,
@@ -876,6 +893,8 @@ def call_llm(prompt, system, *, provider="auto", tier="fast", prefer_model=None,
         if not spec:
             errors_seen.append(f"Unknown provider '{pid}'")
             continue
+        if spec["kind"] in ("local_openai", "ollama") and (not PSTATE["local_up"].get(pid) or not PSTATE["live_models"].get(pid)):
+            sync_provider_models(pid, timeout=1.5)
         models = provider_models(pid, tier=tier)
         if prefer_model and prefer_model not in ("auto", "fast", "smart"):
             models = [prefer_model] + [m for m in models if m != prefer_model]

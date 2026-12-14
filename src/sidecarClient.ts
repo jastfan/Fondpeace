@@ -6,6 +6,13 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { SecretManager } from "./secrets";
 
+export interface AgentRoleInfo {
+  id: string;
+  name: string;
+  read_only: boolean;
+  summary: string;
+}
+
 export interface SidecarHealth {
   ok: boolean;
   pid?: number;
@@ -14,6 +21,7 @@ export interface SidecarHealth {
   root?: string;
   running?: boolean;
   providers?: ProviderStatus[];
+  roles?: AgentRoleInfo[];
   settings?: Record<string, unknown>;
   usage?: Record<string, unknown>;
 }
