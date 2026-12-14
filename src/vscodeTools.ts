@@ -195,7 +195,15 @@ export class VscodeToolHost implements vscode.Disposable {
   /**
    * Open a vscode.diff Approval Card for a code block Apply action from chat.
    */
-  async proposeSnippetDiff(targetUri: vscode.Uri, relPath: string, oldContent: string, newContent: string, label: string): Promise<{ ok: boolean; message: string }> {
+  async proposeSnippetDiff(
+    targetUri: vscode.Uri,
+    relPath: string,
+    oldContent: string,
+    newContent: string,
+    label: string,
+    isNew = false,
+    customDiffText?: string
+  ): Promise<{ ok: boolean; message: string }> {
     if (!vscode.workspace.isTrusted) {
       return { ok: false, message: "Restricted Mode: Apply Diff is disabled in an untrusted workspace." };
     }
@@ -203,10 +211,10 @@ export class VscodeToolHost implements vscode.Disposable {
     const id = `snip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const card: ApprovalCardPayload = {
       id,
-      kind: "file_write",
-      title: `Apply code snippet to ${relPath}?`,
+      kind: isNew ? "file_create" : "file_write",
+      title: label || `Apply code snippet to ${relPath}?`,
       path: relPath,
-      diffText: `(Code block preview for ${relPath})`,
+      diffText: customDiffText || `(Code block preview for ${relPath})`,
       status: "pending",
     };
     this.emitCard(card);
@@ -218,10 +226,10 @@ export class VscodeToolHost implements vscode.Disposable {
       targetUri,
       oldContent,
       newContent,
-      isNew: false,
+      isNew,
       title: `HelloGemini Snippet Diff: ${relPath}`,
       onBeforeApply: () => {
-        this.checkpoints?.recordBeforeWrite(relPath, true, oldContent);
+        this.checkpoints?.recordBeforeWrite(relPath, !isNew, oldContent);
       },
       onSettled: (d, err) => {
         lastApplyErr = err;
@@ -900,6 +908,7 @@ export class VscodeToolHost implements vscode.Disposable {
     });
 
     const readLoop = (async () => {
+      let lastPush = 0;
       try {
         for await (const chunk of execution.read()) {
           const clean = stripTerminalControlChars(chunk);
@@ -907,6 +916,11 @@ export class VscodeToolHost implements vscode.Disposable {
             captured += clean;
             if (captured.length > 20000) {
               captured = captured.slice(-20000);
+            }
+            const now = Date.now();
+            if (now - lastPush >= 350) {
+              lastPush = now;
+              this.updateCard({ ...card, status: "running", output: captured.slice(-8000) });
             }
           }
         }
