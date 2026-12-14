@@ -5,6 +5,7 @@ server detection, and download/load/unload/delete orchestration across
 Ollama and LM Studio without copying any proprietary code or assets.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import hashlib
 import json
@@ -431,20 +432,32 @@ def _lms_run_json(args, timeout=8):
 
 
 def get_hub_status(env=None):
-    hw = get_hardware_specs()
     ol_host = _normalize_ollama_host(env)
     lm_host = _normalize_lmstudio_host(env)
     ol_cli = _find_ollama_cli()
     lms_cli = _find_lms_cli()
 
+    # Probe hardware, Ollama, LM Studio REST, and lms CLI concurrently so cold startup stays fast (~5s vs ~16s)
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_hw = pool.submit(get_hardware_specs)
+        f_ol_tags = pool.submit(_http_json, f"{ol_host}/api/tags", "GET", None, 1.2)
+        f_lm_v1 = pool.submit(_http_json, f"{lm_host}/v1/models", "GET", None, 1.2)
+        f_lms_ps = pool.submit(_lms_run_json, ["ps"], 7)
+        f_lms_ls = pool.submit(_lms_run_json, ["ls"], 7)
+
+        hw = f_hw.result()
+        code_t, tags_d = f_ol_tags.result()
+        code_lm, lm_v1 = f_lm_v1.result()
+        lms_ps = f_lms_ps.result()
+        lms_ls = f_lms_ls.result()
+
     # 1. Ollama status + tags + loaded
     ol_running = False
     ol_loaded = set()
     ol_models = []
-    code_t, tags_d = _http_json(f"{ol_host}/api/tags", timeout=2.0)
     if code_t == 200 and isinstance(tags_d, dict):
         ol_running = True
-        code_p, ps_d = _http_json(f"{ol_host}/api/ps", timeout=2.0)
+        code_p, ps_d = _http_json(f"{ol_host}/api/ps", timeout=1.2)
         if code_p == 200 and isinstance(ps_d, dict):
             for pm in ps_d.get("models") or []:
                 nm = str(pm.get("name") or pm.get("model") or "")
@@ -475,23 +488,19 @@ def get_hub_status(env=None):
     lm_running = False
     lm_loaded = set()
     lm_models = []
-    code_lm, lm_v1 = _http_json(f"{lm_host}/v1/models", timeout=2.0)
     if code_lm == 200 and isinstance(lm_v1, dict):
         lm_running = True
         for m in lm_v1.get("data") or []:
             mid = str(m.get("id") or "")
             if mid:
                 lm_loaded.add(mid)
-    lms_ps = _lms_run_json(["ps"])
     if isinstance(lms_ps, list):
         for pm in lms_ps:
             pid = str(pm.get("identifier") or pm.get("path") or pm.get("modelKey") or "")
             if pid:
                 lm_loaded.add(pid)
                 lm_running = True
-
     seen_lm = set()
-    lms_ls = _lms_run_json(["ls"])
     if isinstance(lms_ls, list):
         for item in lms_ls:
             mtype = str(item.get("type") or "").lower()
