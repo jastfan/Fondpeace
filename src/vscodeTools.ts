@@ -34,7 +34,7 @@ export function matchBlockedRiskyCommand(cmd: string): string | null {
 
 export interface ApprovalCardPayload {
   id: string;
-  kind: "file_write" | "file_create" | "delete" | "run" | "inline_edit" | "git_stage" | "git_commit";
+  kind: "file_write" | "file_create" | "delete" | "run" | "inline_edit" | "git_stage" | "git_commit" | "model_delete" | "suggestion";
   title: string;
   path?: string;
   command?: string;
@@ -97,11 +97,13 @@ export class VscodeToolHost implements vscode.Disposable {
   private readonly pendingWaiters = new Map<string, (approved: boolean) => void>();
   private agentTerminal: vscode.Terminal | null = null;
   private readonly termCloseSub: vscode.Disposable;
+  private lastTerminalSummary = "";
 
   constructor(
     private readonly sidecar: SidecarClient,
     private readonly diffManager: DiffManager,
-    private readonly checkpoints?: CheckpointManager
+    private readonly checkpoints?: CheckpointManager,
+    private readonly extensionPath?: string
   ) {
     this.termCloseSub = vscode.window.onDidCloseTerminal((term) => {
       if (term === this.agentTerminal) {
@@ -131,6 +133,19 @@ export class VscodeToolHost implements vscode.Disposable {
       throw new Error(`Access to secret file denied: ${normRel}`);
     }
     return { uri: vscode.Uri.file(resolved), rel: normRel, rootFs };
+  }
+
+  isProtectedExtensionPath(targetFsPath: string): boolean {
+    if (!this.extensionPath) return false;
+    const ext = path.resolve(this.extensionPath).toLowerCase();
+    const tgt = path.resolve(targetFsPath).toLowerCase();
+    return tgt === ext || tgt.startsWith(ext + path.sep);
+  }
+
+  private assertNotProtectedSource(targetFsPath: string): void {
+    if (this.isProtectedExtensionPath(targetFsPath)) {
+      throw new Error("Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code.");
+    }
   }
 
   private async readUtf8(uri: vscode.Uri): Promise<string> {
@@ -165,6 +180,170 @@ export class VscodeToolHost implements vscode.Disposable {
 
   updateCard(card: ApprovalCardPayload): void {
     this.onCardEventEmitter.fire({ type: "approvalCardUpdate", card });
+  }
+
+  getLastTerminalContext(): string {
+    return this.lastTerminalSummary;
+  }
+
+  /**
+   * Open a vscode.diff Approval Card for a code block Apply action from chat.
+   */
+  async proposeSnippetDiff(targetUri: vscode.Uri, relPath: string, oldContent: string, newContent: string, label: string): Promise<{ ok: boolean; message: string }> {
+    this.assertNotProtectedSource(targetUri.fsPath);
+    const id = `snip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const card: ApprovalCardPayload = {
+      id,
+      kind: "file_write",
+      title: `Apply code snippet to ${relPath}?`,
+      path: relPath,
+      diffText: `(Code block preview for ${relPath})`,
+      status: "pending",
+    };
+    this.emitCard(card);
+    this.checkpoints?.beginTask(label || `Apply snippet to ${relPath}`);
+    let lastApplyErr: string | undefined;
+    const dec = await this.diffManager.createAndWaitDiff({
+      id,
+      relPath,
+      targetUri,
+      oldContent,
+      newContent,
+      isNew: false,
+      title: `HelloGemini Snippet Diff: ${relPath}`,
+      onBeforeApply: () => {
+        this.checkpoints?.recordBeforeWrite(relPath, true, oldContent);
+      },
+      onSettled: (d, err) => {
+        lastApplyErr = err;
+        this.checkpoints?.endTask();
+        this.updateCard({
+          ...card,
+          status: err ? "error" : d === "applied" ? "applied" : "rejected",
+          output: err || (d === "applied" ? "Applied snippet via VS Code WorkspaceEdit" : "Rejected by user"),
+        });
+      },
+    });
+    if (dec === "applied") {
+      return { ok: true, message: `Applied code snippet to ${relPath}.` };
+    }
+    return { ok: false, message: lastApplyErr || `Cancelled applying snippet to ${relPath}.` };
+  }
+
+  /**
+   * Open an explicit Approval Card + VS Code diff for a Self-Improver suggestion (.hellogemini/*).
+   */
+  async proposeSuggestionDiff(suggestion: {
+    id: string;
+    title: string;
+    reason?: string;
+    targetPath: string;
+    proposedContent: string;
+    diffText?: string;
+  }): Promise<{ ok: boolean; status: "applied" | "rejected" | "error"; message: string }> {
+    const relArg = String(suggestion.targetPath || "").trim().replace(/\\/g, "/");
+    if (!/^(\.hellogemini\/[A-Za-z0-9._-]+\.(md|txt|json)|AGENTS\.md|\.aiignore)$/.test(relArg)) {
+      return { ok: false, status: "error", message: `Blocked: Self-Improver can only modify .hellogemini/*.md|txt|json or AGENTS.md (${relArg}).` };
+    }
+    let resolved: { uri: vscode.Uri; rel: string };
+    try {
+      resolved = this.resolveSafeUri(relArg);
+      this.assertNotProtectedSource(resolved.uri.fsPath);
+    } catch (err) {
+      return { ok: false, status: "error", message: err instanceof Error ? err.message : String(err) };
+    }
+    const existed = await this.exists(resolved.uri);
+    const oldContent = existed ? (await this.readUtf8(resolved.uri)).replace(/\r\n/g, "\n") : "";
+    const newContent = String(suggestion.proposedContent || "").replace(/\r\n/g, "\n");
+    if (existed && oldContent.trim() === newContent.trim()) {
+      return { ok: false, status: "error", message: `${resolved.rel} already matches this suggestion.` };
+    }
+    const id = `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const addLines = newContent.split("\n").length;
+    const remLines = existed ? oldContent.split("\n").length : 0;
+    const card: ApprovalCardPayload = {
+      id,
+      kind: "suggestion",
+      title: `Suggestion: ${suggestion.title}`,
+      path: resolved.rel,
+      add: addLines,
+      rem: remLines,
+      diffText: String(suggestion.diffText || newContent.split("\n").map((l) => `+${l}`).slice(0, 60).join("\n")),
+      status: "pending",
+    };
+    this.emitCard(card);
+    this.checkpoints?.beginTask(`Self-Improver: ${suggestion.title}`);
+    let lastErr: string | undefined;
+    const dec = await this.diffManager.createAndWaitDiff({
+      id,
+      relPath: resolved.rel,
+      targetUri: resolved.uri,
+      oldContent,
+      newContent,
+      isNew: !existed,
+      title: `Self-Improver Diff: ${resolved.rel} (Apply / Reject)`,
+      onBeforeApply: () => {
+        this.checkpoints?.recordBeforeWrite(resolved.rel, existed, oldContent, `Self-Improver: ${suggestion.title}`);
+      },
+      onSettled: (d, err) => {
+        lastErr = err;
+        this.checkpoints?.endTask();
+        this.updateCard({
+          ...card,
+          status: err ? "error" : d === "applied" ? "applied" : "rejected",
+          output: err || (d === "applied" ? `Applied suggestion to ${resolved.rel} (Undo available)` : "Suggestion rejected"),
+        });
+      },
+    });
+    if (dec === "applied") {
+      return { ok: true, status: "applied", message: `Applied suggestion to ${resolved.rel} (Undo ready).` };
+    }
+    if (lastErr) {
+      return { ok: false, status: "error", message: lastErr };
+    }
+    return { ok: false, status: "rejected", message: `Rejected suggestion for ${resolved.rel}.` };
+  }
+
+  /**
+   * Request explicit user approval via an approval card before deleting any local LLM.
+   */
+  async promptDeleteModel(backend: string, modelId: string, sizeLabel: string): Promise<{ ok: boolean; message: string }> {
+    const id = `mdl-del-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const card: ApprovalCardPayload = {
+      id,
+      kind: "model_delete",
+      title: `Delete ${backend} model '${modelId}'?`,
+      command: `${backend}: delete ${modelId}${sizeLabel ? ` (${sizeLabel})` : ""}`,
+      risky: true,
+      status: "pending",
+    };
+    this.emitCard(card);
+    const approved = await this.waitForCardDecision(id);
+    if (!approved) {
+      this.updateCard({ ...card, status: "rejected", output: `Cancelled deleting ${modelId}` });
+      return { ok: false, message: `Cancelled deleting ${modelId}.` };
+    }
+    this.updateCard({ ...card, status: "running" });
+    try {
+      const res = await this.sidecar.request<{ ok: boolean; message?: string; error?: string }>(
+        "POST",
+        "/api/hub/delete",
+        { backend, id: modelId },
+        25000
+      );
+      if (res.ok) {
+        const msg = res.message || `Deleted ${modelId}.`;
+        this.updateCard({ ...card, status: "done", output: msg });
+        return { ok: true, message: msg };
+      }
+      const err = res.error || res.message || "Delete failed";
+      this.updateCard({ ...card, status: "error", output: err });
+      return { ok: false, message: err };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.updateCard({ ...card, status: "error", output: msg });
+      return { ok: false, message: msg };
+    }
   }
 
   async resolveDecision(id: string, approved: boolean): Promise<boolean> {
@@ -475,6 +654,7 @@ export class VscodeToolHost implements vscode.Disposable {
   private async toolWriteWithDiff(callId: string, args: Record<string, unknown>): Promise<string> {
     const relArg = String(args.path || "");
     const { uri, rel } = this.resolveSafeUri(relArg);
+    this.assertNotProtectedSource(uri.fsPath);
     const oldContent = String(args.old_content ?? "");
     const newContent = String(args.new_content ?? "");
     const diffText = String(args.diff_text ?? "");
@@ -527,6 +707,7 @@ export class VscodeToolHost implements vscode.Disposable {
 
   private async toolDelete(callId: string, relArg: string): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(relArg);
+    this.assertNotProtectedSource(uri.fsPath);
     if (!(await this.exists(uri))) {
       return `ERROR: File not found: ${rel}`;
     }
@@ -622,6 +803,15 @@ export class VscodeToolHost implements vscode.Disposable {
 
   private async toolRunTerminal(callId: string, command: string, risky: boolean): Promise<string> {
     if (!command.trim()) return "ERROR: 'run' requires 'command'.";
+    if (this.extensionPath) {
+      const extNorm = path.resolve(this.extensionPath).toLowerCase().replace(/\\/g, "/");
+      const cmdNorm = command.toLowerCase().replace(/\\/g, "/");
+      if (extNorm && cmdNorm.includes(extNorm)) {
+        const msg = "Protected source guard: commands referencing HelloGemini extension/sidecar directory are blocked.";
+        this.emitCard({ id: callId, kind: "run", title: "Blocked Extension Source Command", command, risky: true, status: "error", output: msg });
+        return `ERROR: ${msg}`;
+      }
+    }
     const blockedPat = matchBlockedRiskyCommand(command);
     if (blockedPat) {
       const msg = `Blocked destructive terminal command by safety policy (${blockedPat}): ${command}`;
@@ -708,6 +898,7 @@ export class VscodeToolHost implements vscode.Disposable {
     const [exitCode] = await Promise.all([endPromise, readLoop]);
     const clipped = captured.trim().slice(0, 12000);
     const codeVal = typeof exitCode === "number" ? exitCode : 0;
+    this.lastTerminalSummary = `$ ${command} (exit ${typeof exitCode === "number" ? codeVal : "unknown"})\n${clipped}`.slice(0, 8000);
 
     this.updateCard({
       ...card,

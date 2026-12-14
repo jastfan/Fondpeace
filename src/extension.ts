@@ -3,6 +3,7 @@ import { ChatViewProvider } from "./chatViewProvider";
 import { CheckpointManager } from "./checkpointStore";
 import { DIFF_SCHEME, DiffManager } from "./diffManager";
 import { runInlineEdit } from "./inlineEdit";
+import { HelloGeminiInlineCompletionProvider } from "./inlineCompletion";
 import { SecretManager } from "./secrets";
 import { resolveSidecarScript, SidecarClient } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
@@ -22,7 +23,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     () => toolHostRef?.getWorkspaceRoot() || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd(),
     output
   );
-  const toolHost = new VscodeToolHost(sidecar, diffManager, checkpoints);
+  const toolHost = new VscodeToolHost(sidecar, diffManager, checkpoints, context.extensionPath);
   toolHostRef = toolHost;
   sidecarRef = sidecar;
 
@@ -35,7 +36,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffManager),
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, chatProvider, {
       webviewOptions: { retainContextWhenHidden: true },
-    })
+    }),
+    vscode.languages.registerInlineCompletionItemProvider(
+      { pattern: "**" },
+      new HelloGeminiInlineCompletionProvider(sidecar, () => chatProvider.getSelectedProviderAndModel())
+    )
   );
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -67,6 +72,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("hellogemini.rejectDiff", (uri?: vscode.Uri) => diffManager.rejectDiff(uri)),
     vscode.commands.registerCommand("hellogemini.undoLastAgentEdit", () => chatProvider.undoLastAgentChange()),
     vscode.commands.registerCommand("hellogemini.compactContext", () => chatProvider.compactContext()),
+    vscode.commands.registerCommand("hellogemini.toggleInlineCompletions", async () => {
+      const cfg = vscode.workspace.getConfiguration("hellogemini");
+      const cur = cfg.get<boolean>("inlineCompletions", true);
+      await cfg.update("inlineCompletions", !cur, vscode.ConfigurationTarget.Global);
+      vscode.window.showInformationMessage(`HelloGemini Tab Autocomplete: ${!cur ? "Enabled" : "Disabled"}`);
+    }),
     vscode.commands.registerCommand("hellogemini.setApiKey", async () => {
       const changed = await secretManager.promptAndSetKey();
       if (changed) {
