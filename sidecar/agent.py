@@ -7,6 +7,7 @@ Usage:
 """
 import ast, atexit, base64, collections, concurrent.futures, difflib, json, mimetypes, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 import gemini as g
+import improver
 import providers
 
 g.HEDGE_AFTER, g.MAX_PARALLEL = 8, 2           # normal fast reply = 1 req; >8s stall -> parallel diverse race
@@ -15,9 +16,15 @@ MAX_STEPS = 25
 MAX_BATCH = 6
 READ_MAX_LINES = 250
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
+EXTENSION_ROOT = improver.resolve_extension_root(SELF_DIR)
 STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 BACKUP_ROOT = os.path.join(STATE_DIR, ".ai_backup")
 LOG_DIR = os.path.join(STATE_DIR, ".agent_logs")
+
+
+def is_protected_source_path(full_path):
+    """Return True if full_path targets HelloGemini extension or sidecar source code."""
+    return improver.is_protected_source_path(full_path, SELF_DIR, EXTENSION_ROOT)
 
 READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs"}
 GIT_READ_ONLY_SUBCMDS = {"status", "diff", "log", "show", "branch"}
@@ -117,8 +124,8 @@ AGENT_ROLES = {
         "id": "improver",
         "name": "Self-Improver",
         "read_only": False,
-        "summary": "Meta-agent: inspects audit logs & tool failures, upgrades .hellogemini/rules.md & prompts",
-        "instruction": "Self-improvement specialist: start with 'inspect_logs' and 'diagnostics'/'read' to audit past tool errors, retries, and friction in this repo; then propose concise, high-signal project rules in '.hellogemini/rules.md' (or targeted code/prompt fixes) using approval diffs.",
+        "summary": "Safe meta-agent: analyzes .agent_logs failures/retries & proposes approval-only .hellogemini/*.md rules/prompts/tips (source locked)",
+        "instruction": "Safe Self-Improver mode: start with 'inspect_logs' to audit success rates, retries, loop-guard hits, and failure patterns from .agent_logs, plus 'read' on existing .hellogemini/ files. ONLY propose safe improvements inside '.hellogemini/rules.md', '.hellogemini/prompts.md', or '.hellogemini/model-tips.md' using write/edit (every proposal opens a manual Diff Approval Card and can be undone). Extension and sidecar source code is strictly read-only.",
     },
 }
 
@@ -477,6 +484,10 @@ def save_file(path, new_text, session=None, hooks=None, root=None):
     hooks = hooks or CliHooks()
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
+    if is_protected_source_path(full):
+        return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel})."
+    if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
+        return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     existed = os.path.exists(full)
     old_text = read_raw(path, root=base_root) if existed else ""
     old_norm = old_text.replace("\r\n", "\n")
@@ -712,10 +723,14 @@ class McpManager:
         self.cache_tools = {}
 
     def config_paths(self):
-        return [os.path.join(self.root, ".mcp.json"), os.path.join(SELF_DIR, "mcp.json")]
+        return [
+            os.path.join(self.root, ".agent_mcp.json"),
+            os.path.join(self.root, ".mcp.json"),
+            os.path.join(SELF_DIR, "mcp.json"),
+        ]
 
     def save_server(self, name, command, args=None, env=None):
-        p = os.path.join(SELF_DIR, "mcp.json")
+        p = os.path.join(self.root, ".agent_mcp.json")
         data = {"mcpServers": {}}
         if os.path.isfile(p):
             try:
@@ -738,7 +753,7 @@ class McpManager:
         for p in self.config_paths():
             if os.path.isfile(p):
                 try:
-                    data = json.loads(read_raw(p, root=os.path.dirname(p))) if os.path.dirname(p) != self.root else json.loads(open(p, encoding="utf-8").read())
+                    data = json.loads(open(p, encoding="utf-8").read())
                     for name, cfg in (data.get("mcpServers") or {}).items():
                         if isinstance(cfg, dict) and cfg.get("command") and not cfg.get("disabled"):
                             servers[name] = cfg
@@ -787,15 +802,16 @@ class McpManager:
             if proc.poll() is None:
                 _kill_proc_tree(proc)
 
-    def list_all(self):
+    def list_all(self, probe_timeout=3):
         servers = self.load_servers()
         if not servers:
-            return "(koi MCP server configured nahi — Platform/mcp.json ya .mcp.json banao)"
+            return "(No MCP servers configured — add one below or create .agent_mcp.json)"
         rows = []
         for name, cfg in servers.items():
-            res, err = self._rpc_once(cfg, "tools/list")
+            res, err = self._rpc_once(cfg, "tools/list", timeout=probe_timeout)
             if err:
-                rows.append(f"[{name}] ERROR: {err}")
+                cmd_str = " ".join([str(cfg.get("command") or "")] + [str(a) for a in (cfg.get("args") or [])]).strip()
+                rows.append(f"[{name}] configured ({cmd_str}) — {err}")
                 continue
             tools = (res or {}).get("tools") or []
             self.cache_tools[name] = [t.get("name") for t in tools]
@@ -822,16 +838,27 @@ def tool(a, session=None, hooks=None, read_only=False):
     if read_only and kind not in (READ_ONLY_ACTIONS | {"done"}):
         return f"ERROR: Read-only role/mode cannot run '{kind}'. Switch to Coder/Agent mode to edit files or run commands."
 
+    if (session or {}).get("role") == "improver" and kind not in (READ_ONLY_ACTIONS | {"done", "write", "edit"}):
+        return f"ERROR: Self-Improver role cannot execute '{kind}'. Propose rules/prompts/tips under .hellogemini/ via Diff Approval Cards instead."
+
     if kind == "inspect_logs":
         try:
             lim = max(1, min(int(a.get("limit") or 6), 20))
         except Exception:
             lim = 6
         os.makedirs(LOG_DIR, exist_ok=True)
+        m = improver.compute_metrics(LOG_DIR)
         files = sorted((f for f in os.listdir(LOG_DIR) if f.endswith(".jsonl")), reverse=True)[:lim]
         if not files:
             return "(No audit session logs recorded yet.)"
-        out = []
+        out = [
+            f"METRICS SUMMARY: tasks={m['tasks']} done={m['done']} success_rate={m['success_rate']}% "
+            f"retry/error_rate={m['retry_rate']}% ({m['errors']}/{m['steps']}) loop_guard_hits={m['loop_hits']}"
+        ]
+        if m["top_failures"]:
+            out.append("TOP FAILURES: " + ", ".join(f"{x['action']}={x['count']}x" for x in m["top_failures"]))
+        if m["per_model"]:
+            out.append("PER MODEL: " + " | ".join(f"{x['provider']}/{x['model']}: {x['success_rate']}% ({x['tasks']}t, {x['errors']}e)" for x in m["per_model"][:5]))
         for fn in files:
             p = os.path.join(LOG_DIR, fn)
             rows = []
@@ -981,6 +1008,12 @@ def tool(a, session=None, hooks=None, read_only=False):
         path = a.get("path")
         if not path:
             return "ERROR: 'edit' requires 'path'."
+        full_chk = safe(path, root=base_root)
+        rel_chk = rel_path(full_chk, root=base_root)
+        if is_protected_source_path(full_chk):
+            return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel_chk})."
+        if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel_chk):
+            return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel_chk})."
         hunks = a.get("edits")
         if not hunks:
             if "find" in a and "replace" in a:
@@ -1019,6 +1052,8 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'delete' requires 'path'."
         full = safe(a["path"], root=base_root)
         rel = rel_path(full, root=base_root)
+        if is_protected_source_path(full):
+            return f"ERROR: Protected source guard: cannot delete HelloGemini extension or sidecar source files ({rel})."
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("delete", {"path": rel})
             if not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya" and session is not None:
@@ -1098,6 +1133,8 @@ def tool(a, session=None, hooks=None, read_only=False):
         cmd = str(a.get("command") or "").strip()
         if not cmd:
             return "ERROR: 'run' requires 'command'."
+        if improver.is_protected_source_command(cmd, SELF_DIR, EXTENSION_ROOT):
+            return f"ERROR: Protected source guard: shell commands targeting HelloGemini extension or sidecar source code are blocked: {cmd}"
         blocked_pat = is_blocked_risky_command(cmd)
         if blocked_pat:
             hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
@@ -1127,6 +1164,8 @@ def tool(a, session=None, hooks=None, read_only=False):
         cmd = str(a.get("command") or "").strip()
         if not cmd:
             return "ERROR: 'start_bg' ke liye 'command' chahiye"
+        if improver.is_protected_source_command(cmd, SELF_DIR, EXTENSION_ROOT):
+            return f"ERROR: Protected source guard: commands targeting HelloGemini extension or sidecar source code are blocked: {cmd}"
         blocked_pat = is_blocked_risky_command(cmd)
         if blocked_pat:
             hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
@@ -1204,6 +1243,10 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
     base_root = root or (session["root"] if session else ROOT)
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
+    if is_protected_source_path(full):
+        return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel})."
+    if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
+        return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     old_raw = hooks.vscode_tool_call("read_raw", {"path": rel, "allow_missing": True})
     if isinstance(old_raw, str) and old_raw.startswith("ERROR:"):
         return old_raw
@@ -1666,14 +1709,62 @@ followed by {{"action":"done","message":"Clear structured implementation plan in
 Available read-only actions: list, search, outline, read, git, plan, done."""
 
 
-def expand_at_mentions_detailed(task, root=None):
+def expand_at_mentions_detailed(task, root=None, extra_mentions=None):
     base_root = root or ROOT
+    extra = extra_mentions if isinstance(extra_mentions, dict) else {}
     refs = []
     warnings = []
     seen = set()
     used_chars = 0
+
+    def _add_virtual(tag, title, raw_body):
+        nonlocal used_chars
+        if not raw_body or tag in seen:
+            return
+        if used_chars >= MENTION_TOTAL_MAX_CHARS:
+            warnings.append(f"@{tag} skipped (total @{MENTION_TOTAL_MAX_CHARS:,} char context limit reached)")
+            return
+        seen.add(tag)
+        body = str(raw_body).replace("\r\n", "\n")
+        orig_len = len(body)
+        budget = min(MENTION_FILE_MAX_CHARS, MENTION_TOTAL_MAX_CHARS - used_chars)
+        if orig_len > budget:
+            clipped = _clip_text(body, max(800, budget))
+            block = f"[{title} — TRUNCATED: showed {len(clipped):,} of {orig_len:,} chars]\n{clipped}"
+            warnings.append(f"@{tag} truncated ({len(clipped):,} / {orig_len:,} chars)")
+        else:
+            block = f"[{title}]\n{body}"
+        refs.append(block)
+        used_chars += len(block)
+
     for m in re.finditer(r"@([A-Za-z0-9_./\\\-]+)", str(task or "")):
-        rel = m.group(1).replace("\\", "/").strip("/")
+        raw_tok = m.group(1)
+        low_tok = raw_tok.lower().strip("/")
+        if low_tok == "problems":
+            prob_txt = extra.get("problems")
+            if prob_txt is None:
+                check_rels = [r for r in iter_files(".", root=base_root) if r.endswith((".py", ".json", ".js", ".mjs", ".cjs"))][:80]
+                probs = g.check_syntax(check_rels, root=base_root)
+                prob_txt = "\n".join(probs) if probs else "No workspace diagnostics/problems found."
+            _add_virtual("problems", "IDE PROBLEMS / DIAGNOSTICS", prob_txt)
+            continue
+        if low_tok == "git":
+            git_txt = extra.get("git")
+            if git_txt is None:
+                if os.path.isdir(os.path.join(base_root, ".git")) and shutil.which("git"):
+                    st_r = subprocess.run(["git", "status", "--short"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
+                    df_r = subprocess.run(["git", "diff"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
+                    lg_r = subprocess.run(["git", "log", "-n", "5", "--oneline"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
+                    git_txt = f"STATUS:\n{(st_r.stdout or '').strip() or '(clean)'}\n\nRECENT COMMITS:\n{(lg_r.stdout or '').strip()}\n\nDIFF:\n{(df_r.stdout or '').strip() or '(no unstaged diff)'}"
+                else:
+                    git_txt = "(no git repository in workspace)"
+            _add_virtual("git", "GIT STATUS & DIFF CONTEXT", git_txt)
+            continue
+        if low_tok == "terminal":
+            term_txt = extra.get("terminal") or "(no recent agent terminal output captured yet)"
+            _add_virtual("terminal", "RECENT TERMINAL OUTPUT", term_txt)
+            continue
+        rel = raw_tok.replace("\\", "/").strip("/")
         if rel.startswith("./"):
             rel = rel[2:]
         if not rel or rel in seen:
@@ -1838,7 +1929,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     if mode == "agent" and not effective_ro and not getattr(hooks, "has_vscode_tools", False):
         checkpoint(task, root=base_root, hooks=hooks)
     t0 = time.time()
-    at_context, at_warns = expand_at_mentions_detailed(task, root=base_root)
+    at_context, at_warns = expand_at_mentions_detailed(task, root=base_root, extra_mentions=state.get("extra_mentions"))
     active_ctx_txt, act_warns = format_active_context(state.get("active_context"))
     ctx_warns = at_warns + act_warns
     if ctx_warns:
@@ -1879,6 +1970,12 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
             hooks.emit("error", {"message": err_detail})
         secs = round(time.time() - t0, 1)
         tot_u = g.usage_summary()
+        ask_prov = (u or {}).get("provider", use_prov)
+        ask_mod = (u or {}).get("model", state.get("pin_model") or "")
+        write_audit_log({"stamp": time.strftime("%Y%m%d-%H%M%S") + f"-{int((time.time() % 1) * 1000):03d}"}, [
+            {"ts": t0, "event": "task_start", "task": task, "role": role_id, "provider": ask_prov, "pin_model": ask_mod},
+            {"ts": time.time(), "event": "task_end", "status": "done" if ans else "api_error", "role": role_id, "provider": ask_prov, "model": ask_mod, "edited": [], "loop_hits": 0},
+        ])
         hooks.emit("task_finished", {"status": "done" if ans else "api_error", "secs": secs, "edited": [], "tokens": tot_u["prompt"] + tot_u["output"]})
         return {"status": "done" if ans else "api_error", "message": ans or err_detail, "edited": [], "secs": secs}
     session = {
@@ -1890,7 +1987,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "read_files": set(),
         "plan": None,
         "last_run": "",
-        "auto_writes": bool(state.get("auto_writes")),
+        "auto_writes": False if role_id == "improver" else bool(state.get("auto_writes")),
         "verified_once": False,
         "task_diffs": [],
         "provider": state.get("provider", "auto"),
@@ -1899,11 +1996,13 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "nudge_no_edit": 0,
     }
     sample_file = _infer_task_file(task)
-    audit = [{"ts": time.time(), "event": "task_start", "task": task}]
+    audit = [{"ts": time.time(), "event": "task_start", "task": task, "role": role_id, "provider": state.get("provider", "auto"), "pin_model": state.get("pin_model") or ""}]
     history.append(f"USER: {task}")
     last_ro_sig, seen_ro_sigs, last_err_sig, fail_streak = None, set(), None, 0
+    loop_hits = 0
+    last_prov = state.get("provider", "auto")
+    last_model = state.get("pin_model") or ""
     action_counts = {}
-    max_steps = int(state.get("max_steps") or MAX_STEPS)
     max_steps = int(state.get("max_steps") or MAX_STEPS)
     result_summary = {"status": "max_steps", "message": "", "edited": [], "secs": 0.0}
 
@@ -1923,6 +2022,8 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
 
         if fail_streak >= 4:
             err_loop = "Stopped cleanly after 4 consecutive tool errors to prevent an infinite retry loop."
+            loop_hits += 1
+            audit.append({"ts": time.time(), "event": "loop_guard", "loop_guard": True, "note": err_loop})
             hooks.emit("error", {"message": err_loop})
             result_summary["status"] = "loop_abort"
             result_summary["message"] = err_loop
@@ -1955,6 +2056,8 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
 
         u = g.last_usage()
         if u:
+            last_prov = u.get("provider") or last_prov
+            last_model = u.get("model") or last_model
             hooks.emit("usage", u)
 
         parsed = g.parse_json(text)
@@ -2069,6 +2172,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                     if session["edited"]
                     else "ERROR: Duplicate failed action blocked — fix the action/arguments or choose a different step."
                 )
+                audit.append({"ts": time.time(), "step": step, "action": act, "error": True, "duplicate_block": True, "note": dup_msg, "usage": u})
                 hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": dup_msg})
                 batch_outputs.append(dup_msg)
                 break
@@ -2078,7 +2182,9 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                 action_counts[loop_key] = action_counts.get(loop_key, 0) + 1
                 if action_counts[loop_key] > 3:
                     step_err = True
+                    loop_hits += 1
                     loop_msg = f"ERROR: Infinite-loop guard: '{kind}' on '{target_lbl}' exceeded 3 identical attempts. Choose a different approach or reply 'done'."
+                    audit.append({"ts": time.time(), "step": step, "action": act, "error": True, "loop_guard": True, "note": loop_msg, "usage": u})
                     hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": loop_msg})
                     batch_outputs.append(loop_msg)
                     break
@@ -2133,6 +2239,16 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
 
     if session["orig"]:
         state["last_session"] = session
+    audit.append({
+        "ts": time.time(),
+        "event": "task_end",
+        "status": result_summary["status"],
+        "role": role_id,
+        "provider": last_prov,
+        "model": last_model,
+        "edited": sorted(session["edited"]),
+        "loop_hits": loop_hits,
+    })
     write_audit_log(session, audit)
     tot_u = g.usage_summary()
     result_summary["edited"] = sorted(session["edited"])

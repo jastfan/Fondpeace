@@ -2,7 +2,7 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "engines": {
@@ -26,7 +26,8 @@
     "onCommand:hellogemini.applyDiff",
     "onCommand:hellogemini.rejectDiff",
     "onCommand:hellogemini.undoLastAgentEdit",
-    "onCommand:hellogemini.compactContext"
+    "onCommand:hellogemini.compactContext",
+    "onCommand:hellogemini.toggleInlineCompletions"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -106,6 +107,10 @@
         "command": "hellogemini.compactContext",
         "title": "HelloGemini: Compact Context",
         "icon": "$(fold)"
+      },
+      {
+        "command": "hellogemini.toggleInlineCompletions",
+        "title": "HelloGemini: Toggle Inline Tab Autocomplete"
       }
     ],
     "menus": {
@@ -231,6 +236,11 @@
           "type": "string",
           "default": "",
           "description": "Default model ID for OpenAI-compatible custom endpoint."
+        },
+        "hellogemini.inlineCompletions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable AI inline ghost-text tab autocomplete in the editor."
         }
       }
     },

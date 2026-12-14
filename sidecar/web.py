@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gemini as g
 import providers
 import agent
+import improver
+import model_hub
 
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
@@ -251,6 +253,7 @@ class WebRuntime:
                 pm = str(opts["pin_model"] or "").strip()
                 self.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
             self.state["active_context"] = opts.get("active_context") if isinstance(opts.get("active_context"), dict) else None
+            self.state["extra_mentions"] = opts.get("extra_mentions") if isinstance(opts.get("extra_mentions"), dict) else None
 
         self.broadcast("task_started", {"task": task_text, "root": self.root})
         images = opts.get("images") if isinstance(opts.get("images"), list) else None
@@ -590,6 +593,10 @@ def make_handler(rt):
                 self._send_json(200, {"sessions": files})
                 return
 
+            if path == "/api/improve/metrics":
+                self._send_json(200, {"ok": True, "metrics": improver.compute_metrics(agent.LOG_DIR)})
+                return
+
             if path == "/api/log":
                 name = os.path.basename((qs.get("name") or [""])[0])
                 p = os.path.join(agent.LOG_DIR, name)
@@ -604,6 +611,26 @@ def make_handler(rt):
                         except Exception:
                             pass
                 self._send_json(200, {"name": name, "entries": entries})
+                return
+
+            if path == "/api/hub/status":
+                self._send_json(200, model_hub.get_hub_status())
+                return
+
+            if path == "/api/hub/search":
+                q = str((qs.get("q") or [""])[0]).strip()
+                fit_only = str((qs.get("fit") or ["0"])[0]).strip().lower() in ("1", "true", "yes")
+                lim = int((qs.get("limit") or ["18"])[0] or 18)
+                self._send_json(200, model_hub.search_hf_gguf(q, limit=lim, fit_only=fit_only))
+                return
+
+            if path == "/api/hub/files":
+                repo = str((qs.get("repo") or [""])[0]).strip()
+                self._send_json(200, model_hub.list_repo_gguf_files(repo))
+                return
+
+            if path == "/api/hub/downloads":
+                self._send_json(200, {"ok": True, "downloads": model_hub.list_downloads()})
                 return
 
             self._send_json(404, {"error": "not found"})
@@ -767,7 +794,13 @@ def make_handler(rt):
                     self._send_json(400, {"error": "name and command required"})
                     return
                 agent.McpManager(rt.root).save_server(name, cmd, args=args, env=body.get("env") or {})
-                self._send_json(200, {"ok": True, "output": agent.McpManager(rt.root).list_all()})
+                self._send_json(200, {"ok": True, "output": agent.McpManager(rt.root).list_all(probe_timeout=2)})
+                return
+
+            if path == "/api/improve/analyze":
+                hist = body.get("history") if isinstance(body.get("history"), list) else []
+                res_imp = improver.generate_suggestions(agent.LOG_DIR, workspace_root=rt.root, history_entries=hist)
+                self._send_json(200, {"ok": True, **res_imp})
                 return
 
             if path == "/api/screenshot":
@@ -803,6 +836,9 @@ def make_handler(rt):
                     return
                 try:
                     full = agent.safe(rel, root=rt.root)
+                    if agent.is_protected_source_path(full):
+                        self._send_json(403, {"error": "Protected source guard: extension/sidecar files are read-only."})
+                        return
                     if os.path.exists(full):
                         self._send_json(409, {"error": "file already exists"})
                         return
@@ -818,6 +854,9 @@ def make_handler(rt):
                 rel = str(body.get("path") or "").strip()
                 try:
                     full = agent.safe(rel, root=rt.root)
+                    if agent.is_protected_source_path(full):
+                        self._send_json(403, {"error": "Protected source guard: extension/sidecar files are read-only."})
+                        return
                     if not os.path.isfile(full):
                         self._send_json(404, {"error": "file not found"})
                         return
@@ -922,6 +961,64 @@ def make_handler(rt):
                 g.setup()
                 providers.refresh_providers(check_local=True)
                 self._send_json(200, rt.health_payload())
+                return
+
+            if path == "/api/hub/download":
+                ok, res = model_hub.start_download(body or {}, hooks=rt.hooks)
+                self._send_json(200, {"ok": bool(ok), **res})
+                return
+
+            if path == "/api/hub/cancel":
+                ok, msg = model_hub.cancel_download(body.get("id"))
+                self._send_json(200, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/hub/load":
+                ok, msg = model_hub.load_or_unload_model(body.get("backend"), body.get("id"), load=True)
+                self._send_json(200, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/hub/unload":
+                ok, msg = model_hub.load_or_unload_model(body.get("backend"), body.get("id"), load=False)
+                self._send_json(200, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/complete":
+                with rt.lock:
+                    if rt.running:
+                        self._send_json(200, {"ok": False, "completion": ""})
+                        return
+                prefix = str(body.get("prefix") or "")[-1200:]
+                suffix = str(body.get("suffix") or "")[:400]
+                lang = str(body.get("languageId") or "")
+                fpath = str(body.get("path") or "")
+                if not prefix.strip():
+                    self._send_json(200, {"ok": True, "completion": ""})
+                    return
+                comp_sys = (
+                    "You are an inline code autocomplete engine (Fill-In-The-Middle). "
+                    "Output ONLY the raw continuation code to insert directly at <CURSOR>. "
+                    "No markdown fences, no commentary, no repeating text already in prefix."
+                )
+                comp_prompt = f"FILE: {fpath} ({lang})\n<PREFIX>\n{prefix}<CURSOR>{suffix}\n</SUFFIX>"
+                pv = str(body.get("provider") or rt.state.get("provider") or "auto").strip().lower()
+                pm = str(body.get("pin_model") or "").strip()
+                pm_eff = None if pm in ("", "auto", "fast", "smart") else pm
+                txt = providers.call_llm(
+                    comp_prompt, comp_sys,
+                    provider=pv, tier="fast", prefer_model=pm_eff,
+                    response_mime=None, temperature=0.1, max_out=96,
+                )
+                clean = str(txt or "")
+                m_f = re.match(r"^```[A-Za-z0-9_-]*\n([\s\S]*?)\n?```$", clean.strip())
+                if m_f:
+                    clean = m_f.group(1)
+                self._send_json(200, {"ok": bool(clean.strip()), "completion": clean})
+                return
+
+            if path == "/api/hub/delete":
+                ok, msg = model_hub.delete_installed_model(body.get("backend"), body.get("id"))
+                self._send_json(200, {"ok": ok, "message": msg})
                 return
 
             self._send_json(404, {"error": "not found"})

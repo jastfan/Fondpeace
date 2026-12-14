@@ -569,6 +569,196 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     line-height: 1.35;
   }
   .tool-warn.show { display: block; }
+  .panel-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px 9px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .panel-tab {
+    flex: 1;
+    padding: 4px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 5px;
+    background: var(--sec-btn);
+    color: var(--sec-fg);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-align: center;
+  }
+  .panel-tab.active {
+    background: var(--btn);
+    color: var(--btn-fg);
+  }
+  .tab-pane {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .tab-pane.active {
+    display: flex;
+  }
+  .hub-pinned {
+    padding: 6px 9px 0 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .hub-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hub-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 5px;
+    font-size: 11px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .hub-title {
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .hub-item {
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 7px;
+    background: rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .hub-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-items: center;
+  }
+  .pill-ok {
+    background: rgba(52, 211, 153, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+    color: #a7f3d0;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+  .pill-warn {
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #fde68a;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+  .pill-err {
+    background: rgba(248, 113, 113, 0.16);
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+  .pill-info {
+    background: rgba(96, 165, 250, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.4);
+    color: #bfdbfe;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+  .prog-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.2);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    background: var(--btn);
+    transition: width 0.2s ease;
+  }
+  .hub-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+  .hub-actions button {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    white-space: normal;
+    word-break: break-word;
+    max-width: 100%;
+  }
+  .hub-files-box {
+    border-top: 1px dashed var(--border);
+    margin-top: 3px;
+    padding-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .code-wrap {
+    margin: 6px 0;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.34);
+    overflow: hidden;
+  }
+  .code-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3px 7px;
+    background: rgba(255, 255, 255, 0.04);
+    border-bottom: 1px solid var(--border);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .code-act-btn {
+    padding: 1px 6px;
+    font-size: 10px;
+    border-radius: 3px;
+  }
+  .code-wrap pre {
+    margin: 0;
+    padding: 7px 8px;
+    overflow-x: auto;
+    border: none;
+    background: transparent;
+  }
+  .fav-btn {
+    padding: 3px 6px;
+    font-size: 12px;
+    line-height: 1;
+    flex: 0 0 auto;
+  }
+  .fav-btn.on { color: #fbbf24; border-color: rgba(251, 191, 36, 0.5); }
 </style>
 </head>
 <body>
@@ -586,6 +776,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button id="btn-new" title="New chat session">New</button>
       </div>
     </div>
+  </div>
+  <div class="panel-tabs" role="tablist">
+    <button class="panel-tab active" id="nav-tab-chat" data-tab="chat" type="button">Chat</button>
+    <button class="panel-tab" id="nav-tab-models" data-tab="models" type="button">Models</button>
+    <button class="panel-tab" id="nav-tab-explore" data-tab="explore" type="button">Explore</button>
+    <button class="panel-tab" id="nav-tab-improve" data-tab="improve" type="button">Improve</button>
+  </div>
+  <div class="header" id="chat-controls" style="padding-top:5px;">
     <div class="row">
       <div class="mode-bar" role="tablist" aria-label="Agent Mode">
         <button class="mode-btn" data-mode="agent" title="VS Code Tools + Diff Approvals">Agent</button>
@@ -616,9 +814,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <option value="anthropic">Anthropic Claude</option>
         <option value="auto">Auto (First Ready)</option>
       </select>
-      <select id="model-select" title="Select Model">
-        <option value="auto">auto</option>
-      </select>
+      <div class="row" style="flex:1 1 138px;min-width:0;gap:3px;">
+        <select id="model-select" title="Select Model" style="flex:1;min-width:0;">
+          <option value="auto">auto</option>
+        </select>
+        <button class="fav-btn" id="btn-fav-model" type="button" title="Star/Unstar Favorite Model">☆</button>
+      </div>
     </div>
     <div class="row" id="custom-model-row" style="display:none;">
       <input id="custom-model-input" type="text" style="flex:1;" placeholder="Model override (e.g. qwen2.5-coder)" />
@@ -657,9 +858,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     </div>
   </div>
 
+  <div class="tab-pane active" id="tab-chat">
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent v0.5.0</strong><br />
+      <strong>HelloGemini Agent v0.6.0</strong><br />
       Modes: <code>Agent</code> (VS Code diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A).<br /><br />
       Type <code>@</code> to attach files/folders, toggle <code>@ Active</code> chip for editor selection, use <code>Undo</code> checkpoints &amp; <code>Compact</code> memory, or switch among 10 roles incl. <code>Self-Improver</code>.
     </div>
@@ -674,6 +876,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <span class="token-chip" id="token-chip" title="Cumulative session tokens">Tok: 0</span>
       </div>
       <div class="ctx-right">
+        <button class="ctx-btn" id="btn-tab-complete-toggle" type="button" title="Toggle Inline Tab Autocomplete">Tab: ON</button>
         <button class="ctx-btn" id="btn-compact" type="button" title="Compact conversation context into summary">Compact</button>
         <button class="ctx-btn" id="btn-undo" type="button" title="Undo last agent file change (checkpoint)" disabled>Undo</button>
       </div>
@@ -684,6 +887,128 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       <div class="row">
         <button id="btn-stop" class="danger" style="display:none;">Stop</button>
         <button id="btn-send" class="primary">Send</button>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="tab-pane" id="tab-models">
+    <div class="hub-pinned">
+      <div id="hub-approval-slot" style="display:flex;flex-direction:column;gap:5px;"></div>
+      <div id="hub-notice" class="info-banner" style="display:none;"></div>
+      <div id="hub-downloads-box" class="hub-box" style="display:none;">
+        <div class="hub-title"><span>Downloads</span></div>
+        <div id="hub-downloads-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+    </div>
+    <div class="hub-scroll">
+      <div class="hub-box" id="hub-hw-card">
+        <div class="hub-title">
+          <span>Local Model Hub</span>
+          <button id="btn-hub-refresh" type="button" style="padding:2px 6px;font-size:10px;">Refresh</button>
+        </div>
+        <div id="hub-hw-text" style="color:var(--muted);">Detecting RAM / VRAM / disk...</div>
+        <div class="hub-badges" id="hub-backends-row"></div>
+      </div>
+
+      <div class="hub-box">
+        <div class="hub-title"><span>Installed Local Models</span></div>
+        <div id="hub-installed-list" style="display:flex;flex-direction:column;gap:5px;">
+          <div style="color:var(--muted);">Loading local models...</div>
+        </div>
+      </div>
+
+      <div class="hub-box">
+        <div class="hub-title"><span>Discover Hugging Face GGUF</span></div>
+        <div class="row">
+          <input id="hub-search-input" type="text" style="flex:1;" placeholder="Search GGUF (e.g. qwen2.5, llama3.2, deepseek)" value="qwen2.5" />
+          <button id="btn-hub-search" class="primary" type="button" style="padding:4px 8px;font-size:11px;">Search</button>
+        </div>
+        <label class="row" style="font-size:11px;cursor:pointer;gap:5px;">
+          <input id="hub-fit-filter" type="checkbox" checked />
+          <span>Fits on this device (sort tool-capable first)</span>
+        </label>
+        <div id="hub-results-list" style="display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--muted);">Click Search to discover Hugging Face GGUF models.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="tab-explore">
+    <div class="hub-scroll">
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>Codebase Search &amp; Symbols</span>
+          <div class="row" style="gap:3px;">
+            <button id="btn-exp-mode-sym" class="primary" type="button" style="padding:2px 6px;font-size:10px;">Symbols</button>
+            <button id="btn-exp-mode-txt" type="button" style="padding:2px 6px;font-size:10px;">Text</button>
+          </div>
+        </div>
+        <div class="row">
+          <input id="explore-search-input" type="text" style="flex:1;" placeholder="Search symbol or text across workspace..." />
+          <button id="btn-explore-search" class="primary" type="button" style="padding:4px 8px;font-size:11px;">Find</button>
+        </div>
+        <div id="explore-results-list" style="display:flex;flex-direction:column;gap:5px;">
+          <div style="color:var(--muted);">Enter a query to search symbols (SQLite index) or workspace text.</div>
+        </div>
+      </div>
+
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>MCP Servers (.agent_mcp.json)</span>
+          <button id="btn-mcp-refresh" type="button" style="padding:2px 6px;font-size:10px;">Refresh</button>
+        </div>
+        <div id="mcp-list-output" class="card-cmd" style="max-height:110px;overflow:auto;">Loading MCP config...</div>
+        <input id="mcp-name" type="text" placeholder="Server name (e.g. filesystem)" />
+        <input id="mcp-cmd" type="text" placeholder="Command (e.g. npx)" />
+        <input id="mcp-args" type="text" placeholder="Args (space-separated)" />
+        <div class="row" style="justify-content:flex-end;">
+          <button id="btn-mcp-save" class="primary" type="button" style="padding:3px 8px;font-size:11px;">Save MCP Server</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="tab-improve" class="tab-pane">
+    <div class="hub-pinned">
+      <div id="improve-notice" class="hub-banner" style="display:none;"></div>
+      <div id="improve-approval-slot" style="display:flex;flex-direction:column;gap:6px;"></div>
+    </div>
+    <div id="improve-scroll" class="hub-scroll">
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>Agent Metrics (.agent_logs)</span>
+          <div class="row" style="gap:4px;">
+            <button id="btn-improve-refresh" class="primary" type="button" style="padding:2px 7px;font-size:10px;">Analyze Logs</button>
+            <button id="btn-improve-ask" type="button" style="padding:2px 7px;font-size:10px;">Ask in Chat</button>
+          </div>
+        </div>
+        <div id="improve-metrics-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div class="hub-item"><strong>Success Rate</strong><div id="imp-m-success" style="font-size:14px;">--</div></div>
+          <div class="hub-item"><strong>Tasks Run</strong><div id="imp-m-tasks" style="font-size:14px;">--</div></div>
+          <div class="hub-item"><strong>Error / Retry</strong><div id="imp-m-retry" style="font-size:14px;">--</div></div>
+          <div class="hub-item"><strong>Loop-Guard Hits</strong><div id="imp-m-loops" style="font-size:14px;">--</div></div>
+        </div>
+        <div id="improve-delta-banner" class="card-cmd" style="font-size:10px;">Loading metrics...</div>
+        <div id="improve-patterns-box" style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted);"></div>
+      </div>
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>Safe Suggestions (Approval + Diff + Undo)</span>
+          <span class="pill-ok">Source Locked</span>
+        </div>
+        <div id="improve-suggestions-list" style="display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--muted);">Click Analyze Logs to generate rules/prompt/model-tip proposals.</div>
+        </div>
+      </div>
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>Suggestion History</span>
+          <button id="btn-improve-undo" type="button" style="padding:2px 7px;font-size:10px;">Undo Last</button>
+        </div>
+        <div id="improve-history-list" style="display:flex;flex-direction:column;gap:5px;">
+          <div style="color:var(--muted);">No suggestions reviewed yet.</div>
+        </div>
       </div>
     </div>
   </div>
@@ -719,6 +1044,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     atRange: null,
     atTimer: null,
     syncSafetyTimer: null,
+    activeTab: "chat",
+    hubLoaded: false,
+    exploreLoaded: false,
+    improveLoaded: false,
+    exploreMode: "symbols",
+    favorites: [],
+    inlineCompletions: true,
+    hubStatus: null,
+    hubResults: [],
+    hubDownloads: {},
+    improveData: null,
+    improveHistory: [],
   };
 
   const ROLE_DESCS = {
@@ -758,11 +1095,46 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const activeCtxChip = document.getElementById("active-ctx-chip");
   const tokenChipEl = document.getElementById("token-chip");
   const btnCompact = document.getElementById("btn-compact");
+  const btnTabCompleteToggle = document.getElementById("btn-tab-complete-toggle");
+  const btnFavModel = document.getElementById("btn-fav-model");
   const btnUndo = document.getElementById("btn-undo");
   const promptInput = document.getElementById("prompt-input");
   const providerHint = document.getElementById("provider-hint");
   const btnSend = document.getElementById("btn-send");
   const btnStop = document.getElementById("btn-stop");
+  const navTabChat = document.getElementById("nav-tab-chat");
+  const navTabModels = document.getElementById("nav-tab-models");
+  const navTabExplore = document.getElementById("nav-tab-explore");
+  const navTabImprove = document.getElementById("nav-tab-improve");
+  const chatControls = document.getElementById("chat-controls");
+  const tabChat = document.getElementById("tab-chat");
+  const tabModels = document.getElementById("tab-models");
+  const tabExplore = document.getElementById("tab-explore");
+  const tabImprove = document.getElementById("tab-improve");
+  const improveNoticeEl = document.getElementById("improve-notice");
+  const improveApprovalSlot = document.getElementById("improve-approval-slot");
+  const improveDeltaBanner = document.getElementById("improve-delta-banner");
+  const improvePatternsBox = document.getElementById("improve-patterns-box");
+  const improveSuggestionsList = document.getElementById("improve-suggestions-list");
+  const improveHistoryList = document.getElementById("improve-history-list");
+  const exploreSearchInput = document.getElementById("explore-search-input");
+  const exploreResultsList = document.getElementById("explore-results-list");
+  const btnExpModeSym = document.getElementById("btn-exp-mode-sym");
+  const btnExpModeTxt = document.getElementById("btn-exp-mode-txt");
+  const mcpListOutput = document.getElementById("mcp-list-output");
+  const mcpNameInput = document.getElementById("mcp-name");
+  const mcpCmdInput = document.getElementById("mcp-cmd");
+  const mcpArgsInput = document.getElementById("mcp-args");
+  const hubHwText = document.getElementById("hub-hw-text");
+  const hubBackendsRow = document.getElementById("hub-backends-row");
+  const hubApprovalSlot = document.getElementById("hub-approval-slot");
+  const hubNoticeEl = document.getElementById("hub-notice");
+  const hubDownloadsBox = document.getElementById("hub-downloads-box");
+  const hubDownloadsList = document.getElementById("hub-downloads-list");
+  const hubInstalledList = document.getElementById("hub-installed-list");
+  const hubSearchInput = document.getElementById("hub-search-input");
+  const hubFitFilter = document.getElementById("hub-fit-filter");
+  const hubResultsList = document.getElementById("hub-results-list");
 
   providerSel.value = state.provider;
 
@@ -807,8 +1179,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     let out = "";
     for (const part of blocks) {
       if (part.startsWith("\`\`\`") && part.endsWith("\`\`\`")) {
-        const inner = part.slice(3, -3).replace(/^[^\\n]*\\n/, "");
-        out += "<pre><code>" + escHtml(inner) + "</code></pre>";
+        const rawInner = part.slice(3, -3);
+        const nlIdx = rawInner.indexOf("\\n");
+        const lang = nlIdx > -1 ? (rawInner.slice(0, nlIdx).trim() || "code") : "code";
+        const codeBody = nlIdx > -1 ? rawInner.slice(nlIdx + 1) : rawInner;
+        out +=
+          '<div class="code-wrap">' +
+          '<div class="code-head"><span>' + escHtml(lang) + '</span>' +
+          '<div class="row" style="gap:4px;">' +
+          '<button type="button" class="code-act-btn" data-code-act="copy">Copy</button>' +
+          '<button type="button" class="code-act-btn" data-code-act="apply">Apply Diff</button>' +
+          '</div></div>' +
+          "<pre><code>" + escHtml(codeBody) + "</code></pre></div>";
       } else {
         let html = escHtml(part);
         html = html.replace(/\`([^\`\\n]+)\`/g, "<code>$1</code>");
@@ -948,16 +1330,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     if (!el) {
       el = document.createElement("div");
       el.id = domId;
-      messagesEl.appendChild(el);
+      const mount = (card.kind === "model_delete" && hubApprovalSlot)
+        ? hubApprovalSlot
+        : ((card.kind === "suggestion" && improveApprovalSlot) ? improveApprovalSlot : messagesEl);
+      mount.appendChild(el);
     }
 
     el.className = "approval-card " + (card.status || "pending");
-    const isDiffKind = card.kind === "file_write" || card.kind === "file_create" || card.kind === "inline_edit";
+    const isDiffKind = card.kind === "file_write" || card.kind === "file_create" || card.kind === "inline_edit" || card.kind === "suggestion";
     const statusLabel =
       card.status === "pending" ? "Needs Approval" :
       card.status === "applied" ? "Applied (VS Code)" :
       card.status === "running" ? "Running..." :
-      card.status === "done" ? (card.kind === "delete" ? "Deleted" : (typeof card.exitCode === "number" ? "Exit " + card.exitCode : "Done")) :
+      card.status === "done" ? ((card.kind === "delete" || card.kind === "model_delete") ? "Deleted" : (typeof card.exitCode === "number" ? "Exit " + card.exitCode : "Done")) :
       card.status === "rejected" ? "Rejected" :
       card.status === "error" ? "Error" : card.status;
     const badgeClass =
@@ -988,7 +1373,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       html += '<div class="card-actions">';
       const approveLabel =
         card.kind === "run" ? "Approve & Run" :
-        card.kind === "delete" ? "Approve Delete" :
+        (card.kind === "delete" || card.kind === "model_delete") ? "Approve Delete" :
         card.kind === "git_stage" ? "Approve Stage" :
         card.kind === "git_commit" ? "Approve Commit" : "Apply Edit";
       html += '<button class="success" data-act="approve">' + approveLabel + "</button>";
@@ -1219,6 +1604,28 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     return false;
   }
 
+  function isFavoriteModel(pid, mid) {
+    if (!pid || !mid || mid === "auto") return false;
+    return (state.favorites || []).includes(pid + "::" + mid);
+  }
+
+  function updateFavButtonUi() {
+    if (!btnFavModel) return;
+    const pid = providerSel.value;
+    const mid = getEffectiveModelName(pid);
+    const on = isFavoriteModel(pid, mid);
+    btnFavModel.textContent = on ? "★" : "☆";
+    btnFavModel.classList.toggle("on", on);
+    btnFavModel.disabled = !mid || mid === "auto";
+    btnFavModel.title = on ? ("Remove " + mid + " from favorites") : ("Pin " + mid + " as favorite");
+  }
+
+  function updateTabCompleteBtnUi() {
+    if (!btnTabCompleteToggle) return;
+    btnTabCompleteToggle.textContent = state.inlineCompletions ? "Tab: ON" : "Tab: OFF";
+    btnTabCompleteToggle.classList.toggle("primary", Boolean(state.inlineCompletions));
+  }
+
   function refreshModelDropdown() {
     const pid = providerSel.value;
     const prev = state.model;
@@ -1240,12 +1647,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     }
     modelSel.appendChild(autoOpt);
 
-    for (const m of models) {
+    const sortedModels = [...models].sort((a, b) => {
+      const fa = isFavoriteModel(pid, a) ? 0 : 1;
+      const fb = isFavoriteModel(pid, b) ? 0 : 1;
+      return fa - fb;
+    });
+
+    for (const m of sortedModels) {
       const opt = document.createElement("option");
       opt.value = m;
-      let label = m;
+      let label = (isFavoriteModel(pid, m) ? "★ " : "") + m;
       if (pid === "openrouter" && m.includes(":free")) {
-        label = "[FREE] " + m;
+        label = (isFavoriteModel(pid, m) ? "★ " : "") + "[FREE] " + m;
       }
       if (noTools.has(m)) {
         label += " (no tools)";
@@ -1279,6 +1692,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         maybeDefaultSmallLocalToAsk();
       }
     }
+    updateFavButtonUi();
     updateToolWarning();
   }
 
@@ -1619,14 +2033,50 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     modelSel.title = "Model: " + (state.model || "auto");
     state.pendingSmallDefaultCheck = false;
     maybeDefaultSmallLocalToAsk();
+    updateFavButtonUi();
     updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   customModelInput.addEventListener("input", () => {
     maybeDefaultSmallLocalToAsk();
+    updateFavButtonUi();
     updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
+  if (btnFavModel) {
+    btnFavModel.addEventListener("click", () => {
+      const pid = providerSel.value;
+      const mid = getEffectiveModelName(pid);
+      if (!mid || mid === "auto") return;
+      vscode.postMessage({ type: "toggleFavoriteModel", key: pid + "::" + mid });
+    });
+  }
+  if (btnTabCompleteToggle) {
+    btnTabCompleteToggle.addEventListener("click", () => {
+      vscode.postMessage({ type: "toggleInlineCompletions" });
+    });
+  }
+  if (messagesEl) {
+    messagesEl.addEventListener("click", (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-code-act]") : null;
+      if (!btn) return;
+      const act = btn.getAttribute("data-code-act");
+      const wrap = btn.closest(".code-wrap");
+      const codeEl = wrap ? wrap.querySelector("pre code") : null;
+      const codeText = codeEl ? codeEl.textContent : "";
+      if (!codeText) return;
+      if (act === "copy") {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(codeText).catch(() => {});
+        }
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1200);
+      } else if (act === "apply") {
+        vscode.postMessage({ type: "applyCodeBlock", code: codeText });
+      }
+    });
+  }
   if (activeCtxChip) {
     activeCtxChip.addEventListener("click", () => {
       state.activeCtxEnabled = !state.activeCtxEnabled;
@@ -1717,6 +2167,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         state.tokenUsage = msg.tokenUsage;
         renderTokenChip();
       }
+      if (Array.isArray(msg.favorites)) state.favorites = msg.favorites;
       if (msg.checkpoints) {
         state.checkpoints = msg.checkpoints;
         renderUndoButton();
@@ -1762,6 +2213,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
       if (msg.checkpoints) {
         state.checkpoints = msg.checkpoints;
+      }
+      if (Array.isArray(msg.favorites)) {
+        state.favorites = msg.favorites;
+      }
+      if (typeof msg.inlineCompletions === "boolean") {
+        state.inlineCompletions = msg.inlineCompletions;
+        updateTabCompleteBtnUi();
       }
       if ("activeEditor" in msg) {
         state.activeEditor = msg.activeEditor || null;
@@ -1809,6 +2267,87 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "sessionsUpdated") {
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       renderHistoryList();
+    } else if (msg.type === "favoritesUpdated") {
+      state.favorites = Array.isArray(msg.favorites) ? msg.favorites : [];
+      refreshModelDropdown();
+      if (state.hubStatus) renderHubStatus(state.hubStatus);
+    } else if (msg.type === "inlineCompletionsState") {
+      state.inlineCompletions = Boolean(msg.enabled);
+      updateTabCompleteBtnUi();
+    } else if (msg.type === "exploreSearchResult") {
+      renderExploreResults(msg);
+    } else if (msg.type === "mcpListResult") {
+      if (mcpListOutput) {
+        const d = msg.data || {};
+        mcpListOutput.textContent = d.error ? ("Error: " + d.error) : (d.output || "(No MCP servers configured yet)");
+      }
+    } else if (msg.type === "improveState") {
+      if (msg.checkpoints) { state.checkpoints = msg.checkpoints; renderUndoButton(); }
+      state.improveData = msg.data || null;
+      state.improveHistory = Array.isArray(msg.history) ? msg.history : state.improveHistory;
+      renderImprovePanel(msg.notice, msg.noticeOk === false);
+    } else if (msg.type === "improveHistoryUpdated") {
+      if (msg.checkpoints) { state.checkpoints = msg.checkpoints; renderUndoButton(); }
+      state.improveHistory = Array.isArray(msg.history) ? msg.history : state.improveHistory;
+      renderImprovePanel(msg.notice, msg.noticeOk === false);
+    } else if (msg.type === "improveChatReady") {
+      applyRoleUi(msg.role || "improver");
+      if (msg.mode) applyModeUi(msg.mode);
+      switchPanelTab("chat");
+      if (promptInput) {
+        if (!promptInput.value.trim()) {
+          promptInput.value = "Inspect recent .agent_logs failures and propose safe improvements to .hellogemini/rules.md";
+        }
+        promptInput.focus();
+      }
+    } else if (msg.type === "hubStatusResult") {
+      renderHubStatus(msg.data);
+    } else if (msg.type === "hubSearchResult") {
+      renderHubResults(msg.data);
+    } else if (msg.type === "hubFilesResult") {
+      renderHubRepoFiles(msg.repo, msg.data);
+    } else if (msg.type === "hubActionNotice") {
+      showHubNotice(msg.message, msg.ok === false);
+    } else if (msg.type === "hubModelSelected") {
+      state.provider = msg.provider || state.provider;
+      providerSel.value = state.provider;
+      state.model = msg.model || "auto";
+      state.pendingSmallDefaultCheck = true;
+      refreshModelDropdown();
+      if (state.model && state.model !== "auto" && !Array.from(modelSel.options).some((o) => o.value === state.model)) {
+        customModelInput.value = state.model;
+      } else {
+        customModelInput.value = "";
+      }
+      maybeDefaultSmallLocalToAsk();
+      updateToolWarning();
+      switchPanelTab("chat");
+    } else if (msg.type === "hubDownloadStartResult") {
+      const d = msg.data || {};
+      if (d.needs_confirm && msg.payload) {
+        showHubNotice(d.error + " Click Force Pull below if intentional.", true);
+        if (hubDownloadsBox && hubDownloadsList) {
+          hubDownloadsBox.style.display = "flex";
+          const forceDiv = document.createElement("div");
+          forceDiv.className = "hub-item";
+          forceDiv.innerHTML = '<div style="color:#fde68a;">' + escHtml(d.error) + "</div>";
+          const fBtn = document.createElement("button");
+          fBtn.className = "danger";
+          fBtn.textContent = "Force Download Anyway";
+          fBtn.addEventListener("click", () => {
+            forceDiv.remove();
+            vscode.postMessage({ type: "hubDownload", payload: Object.assign({}, msg.payload, { confirm_large: true }) });
+          });
+          forceDiv.appendChild(fBtn);
+          hubDownloadsList.prepend(forceDiv);
+        }
+      } else if (!d.ok) {
+        showHubNotice(d.error || "Download failed to start.", true);
+      } else if (d.job) {
+        showHubNotice("Started download: " + d.job.label, false);
+        state.hubDownloads[d.job.id] = Object.assign({ retryPayload: msg.payload }, d.job);
+        renderHubDownloads();
+      }
     } else if (msg.type === "approvalCard" || msg.type === "approvalCardUpdate") {
       renderOrUpdateApprovalCard(msg.card);
     } else if (msg.type === "sse") {
@@ -1867,6 +2406,16 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           finalizeAssistantBubble(state.activeRawText || "", (data.secs ? data.secs + "s" : ""));
         }
         setStreaming(false);
+      } else if (ev.type === "hub_download") {
+        if (data && data.id) {
+          const prev = state.hubDownloads[data.id] || {};
+          state.hubDownloads[data.id] = Object.assign({}, prev, data);
+          renderHubDownloads();
+          if (data.status === "done") {
+            vscode.postMessage({ type: "hubStatus" });
+            vscode.postMessage({ type: "syncProviders", provider: data.backend });
+          }
+        }
       } else if (ev.type === "providers_updated" && Array.isArray(data.providers)) {
         state.providers = data.providers;
         refreshModelDropdown();
@@ -1888,6 +2437,526 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       setStreaming(false);
     }
   });
+
+  function switchPanelTab(tabName) {
+    state.activeTab = (tabName === "models" || tabName === "explore" || tabName === "improve") ? tabName : "chat";
+    if (navTabChat) navTabChat.classList.toggle("active", state.activeTab === "chat");
+    if (navTabModels) navTabModels.classList.toggle("active", state.activeTab === "models");
+    if (navTabExplore) navTabExplore.classList.toggle("active", state.activeTab === "explore");
+    if (navTabImprove) navTabImprove.classList.toggle("active", state.activeTab === "improve");
+    if (tabChat) tabChat.classList.toggle("active", state.activeTab === "chat");
+    if (tabModels) tabModels.classList.toggle("active", state.activeTab === "models");
+    if (tabExplore) tabExplore.classList.toggle("active", state.activeTab === "explore");
+    if (tabImprove) tabImprove.classList.toggle("active", state.activeTab === "improve");
+    if (chatControls) chatControls.style.display = state.activeTab === "chat" ? "flex" : "none";
+    if (state.activeTab === "models" && !state.hubLoaded) {
+      state.hubLoaded = true;
+      vscode.postMessage({ type: "hubStatus" });
+      runHubSearch();
+    } else if (state.activeTab === "explore" && !state.exploreLoaded) {
+      state.exploreLoaded = true;
+      vscode.postMessage({ type: "mcpList" });
+      runExploreSearch();
+    } else if (state.activeTab === "improve" && !state.improveLoaded) {
+      state.improveLoaded = true;
+      vscode.postMessage({ type: "improveLoad" });
+    }
+  }
+
+  function renderImprovePanel(noticeText, isErr) {
+    if (improveNoticeEl) {
+      if (noticeText) {
+        improveNoticeEl.style.display = "block";
+        improveNoticeEl.style.borderColor = isErr ? "rgba(248, 113, 113, 0.55)" : "rgba(52, 211, 153, 0.45)";
+        improveNoticeEl.textContent = String(noticeText);
+      } else {
+        improveNoticeEl.style.display = "none";
+      }
+    }
+    const d = state.improveData || {};
+    const m = d.metrics || {};
+    const elS = document.getElementById("imp-m-success");
+    const elT = document.getElementById("imp-m-tasks");
+    const elR = document.getElementById("imp-m-retry");
+    const elL = document.getElementById("imp-m-loops");
+    if (elS) elS.textContent = (typeof m.success_rate === "number" ? m.success_rate + "%" : "--");
+    if (elT) elT.textContent = (m.tasks ? (m.done + " / " + m.tasks) : "0");
+    if (elR) elR.textContent = (typeof m.retry_rate === "number" ? (m.retry_rate + "% (" + (m.errors || 0) + ")") : "--");
+    if (elL) elL.textContent = String(m.loop_hits || 0);
+
+    if (improveDeltaBanner) {
+      const cmp = m.comparison || {};
+      if (d.error) {
+        improveDeltaBanner.textContent = "Metrics error: " + d.error;
+      } else if (cmp.mode === "applied_pivot" && cmp.success_delta !== null) {
+        const sSign = cmp.success_delta >= 0 ? "+" : "";
+        const rSign = cmp.retry_delta >= 0 ? "+" : "";
+        improveDeltaBanner.textContent =
+          "What Improved (Before vs After): Success " + sSign + cmp.success_delta + "% • Retry " + rSign + cmp.retry_delta + "% • Loop hits delta: " + (cmp.loop_delta >= 0 ? "+" : "") + cmp.loop_delta;
+      } else if (cmp.mode === "trend" && cmp.success_delta !== null) {
+        const sSign = cmp.success_delta >= 0 ? "+" : "";
+        improveDeltaBanner.textContent =
+          "Recent Trend (Early vs Late): Success " + cmp.before.success_rate + "% -> " + cmp.after.success_rate + "% (" + sSign + cmp.success_delta + "%)";
+      } else {
+        improveDeltaBanner.textContent = m.tasks
+          ? ("Baseline captured (" + m.tasks + " task(s), " + m.success_rate + "% success). Apply a suggestion to track post-improvement delta.")
+          : "No tasks logged in .agent_logs yet — run tasks to build improvement metrics.";
+      }
+    }
+
+    if (improvePatternsBox) {
+      const parts = [];
+      if (Array.isArray(m.top_failures) && m.top_failures.length) {
+        parts.push("Top error actions: " + m.top_failures.map((x) => x.action + " (" + x.count + "x)").join(", "));
+      }
+      if (Array.isArray(m.per_model) && m.per_model.length) {
+        parts.push("Models: " + m.per_model.map((pm) => pm.provider + "/" + pm.model + " " + pm.success_rate + "%").join(" | "));
+      }
+      improvePatternsBox.textContent = parts.join(" • ");
+    }
+
+    if (improveSuggestionsList) {
+      const sugs = Array.isArray(d.suggestions) ? d.suggestions : [];
+      improveSuggestionsList.innerHTML = "";
+      if (!sugs.length) {
+        improveSuggestionsList.innerHTML = '<div style="color:var(--muted);">All generated .hellogemini/* suggestions already match your workspace files.</div>';
+      } else {
+        for (const s of sugs) {
+          const card = document.createElement("div");
+          card.className = "hub-item";
+          card.innerHTML =
+            '<div class="row" style="justify-content:space-between;">' +
+            "<strong>" + escHtml(s.title) + "</strong>" +
+            '<span class="pill-info">' + escHtml(s.category) + "</span>" +
+            "</div>" +
+            '<div style="font-size:10px;color:var(--muted);">Target: <code>' + escHtml(s.targetPath) + "</code></div>" +
+            '<div style="font-size:11px;">' + escHtml(s.reason) + "</div>";
+          const acts = document.createElement("div");
+          acts.className = "hub-actions";
+          const appBtn = document.createElement("button");
+          appBtn.className = "primary";
+          appBtn.textContent = "Approve Diff";
+          appBtn.addEventListener("click", () => {
+            vscode.postMessage({ type: "improveApproveSuggestion", suggestion: s });
+          });
+          acts.appendChild(appBtn);
+          card.appendChild(acts);
+          improveSuggestionsList.appendChild(card);
+        }
+      }
+    }
+
+    if (improveHistoryList) {
+      const hist = Array.isArray(state.improveHistory) ? state.improveHistory.slice().reverse() : [];
+      improveHistoryList.innerHTML = "";
+      if (!hist.length) {
+        improveHistoryList.innerHTML = '<div style="color:var(--muted);">No suggestions applied/rejected yet.</div>';
+      } else {
+        for (const h of hist.slice(0, 12)) {
+          const item = document.createElement("div");
+          item.className = "hub-item";
+          const stCls = h.status === "applied" ? "pill-ok" : (h.status === "undone" ? "pill-warn" : "pill-err");
+          item.innerHTML =
+            '<div class="row" style="justify-content:space-between;">' +
+            "<strong>" + escHtml(h.title || h.targetPath || "Suggestion") + "</strong>" +
+            '<span class="' + stCls + '">' + escHtml(String(h.status || "").toUpperCase()) + "</span>" +
+            "</div>" +
+            '<div style="font-size:10px;color:var(--muted);"><code>' + escHtml(h.targetPath || "") + "</code></div>";
+          improveHistoryList.appendChild(item);
+        }
+      }
+    }
+  }
+
+  function runExploreSearch() {
+    const q = exploreSearchInput ? exploreSearchInput.value.trim() : "";
+    if (exploreResultsList) exploreResultsList.innerHTML = '<div style="color:var(--muted);">Searching...</div>';
+    vscode.postMessage({ type: "exploreSearch", kind: state.exploreMode || "symbols", query: q });
+  }
+
+  function renderExploreResults(msg) {
+    if (!exploreResultsList) return;
+    const d = msg.data || {};
+    if (d.error) {
+      exploreResultsList.innerHTML = '<div style="color:#fecaca;">' + escHtml(d.error) + "</div>";
+      return;
+    }
+    const rows = msg.kind === "text" ? (d.matches || []) : (d.symbols || []);
+    exploreResultsList.innerHTML = "";
+    if (!rows.length) {
+      exploreResultsList.innerHTML = '<div style="color:var(--muted);">No results found.</div>';
+      return;
+    }
+    for (const r of rows.slice(0, 40)) {
+      const card = document.createElement("div");
+      card.className = "hub-item";
+      const filePath = r.path || "";
+      const ln = r.line || 1;
+      const headLbl = msg.kind === "text" ? (filePath + ":" + ln) : ((r.name || "") + " (" + (r.kind || "sym") + ")");
+      const subLbl = msg.kind === "text" ? (r.text || "") : (filePath + ":" + ln);
+      card.innerHTML =
+        '<div class="row" style="justify-content:space-between;"><strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(headLbl) + "</strong></div>" +
+        '<div style="color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(subLbl) + "</div>";
+      const acts = document.createElement("div");
+      acts.className = "hub-actions";
+      const openBtn = document.createElement("button");
+      openBtn.textContent = "Open";
+      openBtn.addEventListener("click", () => vscode.postMessage({ type: "openFileLocation", path: filePath, line: ln }));
+      const attBtn = document.createElement("button");
+      attBtn.className = "primary";
+      attBtn.textContent = "@ Chat";
+      attBtn.addEventListener("click", () => {
+        if (promptInput) {
+          const cur = promptInput.value;
+          promptInput.value = (cur && !cur.endsWith(" ") ? cur + " " : cur) + "@" + filePath + " ";
+          promptInput.focus();
+        }
+        switchPanelTab("chat");
+      });
+      acts.appendChild(openBtn);
+      acts.appendChild(attBtn);
+      card.appendChild(acts);
+      exploreResultsList.appendChild(card);
+    }
+  }
+
+  function showHubNotice(text, isErr) {
+    if (!hubNoticeEl) return;
+    if (!text) {
+      hubNoticeEl.style.display = "none";
+      return;
+    }
+    hubNoticeEl.style.display = "block";
+    hubNoticeEl.style.borderColor = isErr ? "rgba(248, 113, 113, 0.55)" : "rgba(96, 165, 250, 0.4)";
+    hubNoticeEl.style.color = isErr ? "#fecaca" : "#dbeafe";
+    hubNoticeEl.textContent = String(text);
+  }
+
+  function runHubSearch() {
+    if (!hubSearchInput) return;
+    const query = hubSearchInput.value.trim() || "qwen2.5";
+    const fitOnly = hubFitFilter ? Boolean(hubFitFilter.checked) : true;
+    if (hubResultsList) hubResultsList.innerHTML = '<div style="color:var(--muted);">Searching Hugging Face GGUF...</div>';
+    vscode.postMessage({ type: "hubSearch", query, fitOnly });
+  }
+
+  function renderHubDownloads() {
+    if (!hubDownloadsBox || !hubDownloadsList) return;
+    const jobs = Object.values(state.hubDownloads || {});
+    if (!jobs.length) {
+      hubDownloadsBox.style.display = "none";
+      return;
+    }
+    hubDownloadsBox.style.display = "flex";
+    hubDownloadsList.innerHTML = "";
+    for (const j of jobs.slice(-4).reverse()) {
+      const card = document.createElement("div");
+      card.className = "hub-item";
+      const mbDone = j.completed ? (j.completed / (1024 * 1024)).toFixed(1) + " MB" : "0 MB";
+      const mbTot = j.total ? (j.total / (1024 * 1024)).toFixed(1) + " MB" : "?";
+      const pct = Math.max(0, Math.min(100, Number(j.percent || 0)));
+      card.innerHTML =
+        '<div class="row" style="justify-content:space-between;">' +
+        '<strong>' + escHtml(j.label || j.id) + "</strong>" +
+        '<span class="pill-info">' + escHtml(j.backend + " • " + j.status) + "</span>" +
+        "</div>" +
+        '<div class="prog-track"><div class="prog-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="row" style="justify-content:space-between;color:var(--muted);font-size:10px;">' +
+        '<span>' + escHtml((j.error || j.detail || "") + " (" + mbDone + " / " + mbTot + ")") + "</span>" +
+        "<span>" + pct + "%</span>" +
+        "</div>";
+      if (j.status === "downloading" || j.status === "starting" || j.status === "verifying") {
+        const cBtn = document.createElement("button");
+        cBtn.textContent = "Cancel";
+        cBtn.className = "danger";
+        cBtn.style.alignSelf = "flex-end";
+        cBtn.style.fontSize = "10px";
+        cBtn.addEventListener("click", () => vscode.postMessage({ type: "hubCancelDownload", id: j.id }));
+        card.appendChild(cBtn);
+      } else if ((j.status === "cancelled" || j.status === "error") && j.retryPayload) {
+        const rBtn = document.createElement("button");
+        rBtn.textContent = "Resume / Retry";
+        rBtn.className = "primary";
+        rBtn.style.alignSelf = "flex-end";
+        rBtn.style.fontSize = "10px";
+        rBtn.addEventListener("click", () => vscode.postMessage({ type: "hubDownload", payload: j.retryPayload }));
+        card.appendChild(rBtn);
+      }
+      hubDownloadsList.appendChild(card);
+    }
+  }
+
+  function renderHubStatus(data) {
+    state.hubStatus = data;
+    if (!data || !data.ok) {
+      if (hubHwText) hubHwText.textContent = (data && data.error) ? ("Error: " + data.error) : "Sidecar unavailable";
+      return;
+    }
+    const hw = data.hardware || {};
+    if (hubHwText) {
+      hubHwText.textContent =
+        "RAM: " + (hw.total_ram_gb || "?") + " GB (free " + (hw.free_ram_gb || "?") + " GB) • Safe budget: ~" +
+        (hw.budget_gb || "?") + " GB • Disk free: " + (hw.disk_free_gb || "?") + " GB • " + (hw.gpu_name || "CPU");
+    }
+    if (hubBackendsRow) {
+      hubBackendsRow.innerHTML = "";
+      const bks = data.backends || {};
+      for (const key of ["ollama", "lmstudio"]) {
+        const info = bks[key] || {};
+        const pill = document.createElement("span");
+        pill.className = info.running ? "pill-ok" : (info.installed ? "pill-warn" : "pill-err");
+        pill.textContent = (key === "ollama" ? "Ollama :11434 " : "LM Studio :1234 ") +
+          (info.running ? "● Running" : (info.installed ? "○ Stopped" : "Not installed"));
+        pill.title = info.running ? "Server online" : ("Start: " + (info.start_hint || "") + " | Install: " + (info.install_url || ""));
+        hubBackendsRow.appendChild(pill);
+        if (!info.installed && info.install_url) {
+          const linkBtn = document.createElement("button");
+          linkBtn.textContent = "Get " + (key === "ollama" ? "Ollama" : "LM Studio");
+          linkBtn.style.fontSize = "9.5px";
+          linkBtn.style.padding = "1px 5px";
+          linkBtn.addEventListener("click", () => vscode.postMessage({ type: "openExternalUrl", url: info.install_url }));
+          hubBackendsRow.appendChild(linkBtn);
+        }
+      }
+    }
+
+    if (Array.isArray(data.downloads)) {
+      for (const dj of data.downloads) {
+        const prev = state.hubDownloads[dj.id] || {};
+        state.hubDownloads[dj.id] = Object.assign({}, prev, dj);
+      }
+      renderHubDownloads();
+    }
+
+    if (hubInstalledList) {
+      hubInstalledList.innerHTML = "";
+      const installed = Array.isArray(data.installed) ? data.installed : [];
+      if (!installed.length) {
+        hubInstalledList.innerHTML = '<div style="color:var(--muted);">No local models found. Start Ollama/LM Studio or search Hugging Face below.</div>';
+      }
+      for (const m of installed) {
+        const row = document.createElement("div");
+        row.className = "hub-item";
+        const szTxt = m.size_gb ? (m.size_gb >= 1 ? (m.size_gb + " GB") : (Math.round((m.size_bytes || 0) / (1024 * 1024)) + " MB")) : "?";
+        const badges = [];
+        badges.push('<span class="pill-info">' + escHtml(m.backend) + "</span>");
+        if (m.loaded) badges.push('<span class="pill-ok">Loaded</span>');
+        if (m.tool_capable) badges.push('<span class="pill-ok">tools</span>');
+        if (m.small_local_warn) badges.push('<span class="pill-warn">&lt;=4B Ask</span>');
+        if (m.fit && m.fit.status === "too_large") badges.push('<span class="pill-err">' + escHtml(m.fit.label) + "</span>");
+
+        row.innerHTML =
+          '<div class="row" style="justify-content:space-between;">' +
+          '<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(m.id) + "</strong>" +
+          '<span style="color:var(--muted);flex-shrink:0;">' + escHtml(szTxt) + "</span>" +
+          "</div>" +
+          '<div class="hub-badges">' + badges.join("") + "</div>";
+
+        const acts = document.createElement("div");
+        acts.className = "hub-actions";
+        const useBtn = document.createElement("button");
+        useBtn.className = "primary";
+        useBtn.textContent = "Use this model";
+        useBtn.addEventListener("click", () => {
+          vscode.postMessage({ type: "hubUseModel", backend: m.backend, id: m.id });
+        });
+        acts.appendChild(useBtn);
+
+        const loadBtn = document.createElement("button");
+        loadBtn.textContent = m.loaded ? "Unload" : "Load";
+        loadBtn.addEventListener("click", () => {
+          showHubNotice((m.loaded ? "Unloading " : "Loading ") + m.id + "...", false);
+          vscode.postMessage({ type: "hubLoadModel", backend: m.backend, id: m.id, load: !m.loaded });
+        });
+        acts.appendChild(loadBtn);
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => {
+          vscode.postMessage({ type: "hubDeleteModel", backend: m.backend, id: m.id, sizeLabel: szTxt });
+        });
+        acts.appendChild(delBtn);
+
+        row.appendChild(acts);
+        hubInstalledList.appendChild(row);
+      }
+    }
+  }
+
+  function renderHubResults(data) {
+    if (!hubResultsList) return;
+    if (!data || !data.ok) {
+      hubResultsList.innerHTML = '<div style="color:#fecaca;">' + escHtml((data && data.error) || "Search failed") + "</div>";
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    state.hubResults = items;
+    hubResultsList.innerHTML = "";
+    if (!items.length) {
+      hubResultsList.innerHTML = '<div style="color:var(--muted);">No matching GGUF models found (try unchecking Fit filter or broadening search).</div>';
+      return;
+    }
+    for (const m of items) {
+      const card = document.createElement("div");
+      card.className = "hub-item";
+      const fitCls = m.fit && m.fit.status === "fits" ? "pill-ok" : (m.fit && m.fit.status === "tight" ? "pill-warn" : "pill-err");
+      const capHtml = (m.capabilities || []).map((c) => '<span class="' + (c === "tools" ? "pill-ok" : "pill-info") + '">' + escHtml(c) + "</span>").join("");
+      const smallBadge = m.small_local_warn ? '<span class="pill-warn">&lt;=4B Ask recommended</span>' : "";
+      const dlFmt = m.downloads >= 1000 ? (m.downloads / 1000).toFixed(1).replace(/\\.0$/, "") + "k" : String(m.downloads || 0);
+
+      card.innerHTML =
+        '<div class="row" style="justify-content:space-between;">' +
+        '<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(m.id) + '">' + escHtml(m.name) + "</strong>" +
+        '<span class="pill-info">' + escHtml(m.params_label + " • " + m.quant) + "</span>" +
+        "</div>" +
+        '<div style="color:var(--muted);font-size:10px;">by ' + escHtml(m.author) + " • ↓ " + escHtml(dlFmt) + " • ★ " + escHtml(String(m.likes || 0)) + "</div>" +
+        '<div class="hub-badges">' +
+        '<span class="' + fitCls + '">' + escHtml((m.fit && m.fit.label) || "?") + "</span>" +
+        capHtml + smallBadge +
+        "</div>";
+
+      const acts = document.createElement("div");
+      acts.className = "hub-actions";
+
+      const pullBtn = document.createElement("button");
+      pullBtn.className = "primary";
+      pullBtn.textContent = m.ollama_tag.length > 22 ? ("Pull (" + m.params_label + " Ollama)") : ("Pull (" + m.ollama_tag + ")");
+      pullBtn.title = "ollama pull " + m.ollama_tag;
+      pullBtn.addEventListener("click", () => {
+        const pl = { backend: "ollama", model: m.ollama_tag, expected_bytes: m.est_bytes || 0, repo: m.id };
+        vscode.postMessage({ type: "hubDownload", payload: pl });
+      });
+      acts.appendChild(pullBtn);
+
+      const filesBtn = document.createElement("button");
+      filesBtn.textContent = "GGUF Files";
+      const filesSlot = document.createElement("div");
+      filesSlot.className = "hub-files-box";
+      filesSlot.style.display = "none";
+      filesSlot.setAttribute("data-hub-files", m.id);
+      filesBtn.addEventListener("click", () => {
+        if (filesSlot.style.display === "flex") {
+          filesSlot.style.display = "none";
+          return;
+        }
+        filesSlot.style.display = "flex";
+        filesSlot.innerHTML = '<div style="color:var(--muted);">Loading GGUF tree...</div>';
+        vscode.postMessage({ type: "hubFiles", repo: m.id });
+      });
+      acts.appendChild(filesBtn);
+
+      card.appendChild(acts);
+      card.appendChild(filesSlot);
+      hubResultsList.appendChild(card);
+    }
+  }
+
+  function renderHubRepoFiles(repo, data) {
+    const slots = document.querySelectorAll('[data-hub-files]');
+    let slot = null;
+    for (const s of slots) {
+      if (s.getAttribute("data-hub-files") === repo) { slot = s; break; }
+    }
+    if (!slot) return;
+    if (!data || !data.ok) {
+      slot.innerHTML = '<div style="color:#fecaca;">' + escHtml((data && data.error) || "Failed listing files") + "</div>";
+      return;
+    }
+    const files = Array.isArray(data.files) ? data.files : [];
+    if (!files.length) {
+      slot.innerHTML = '<div style="color:var(--muted);">No .gguf files found in repo.</div>';
+      return;
+    }
+    slot.innerHTML = "";
+    for (const f of files.slice(0, 8)) {
+      const r = document.createElement("div");
+      r.className = "row";
+      r.style.justifyContent = "space-between";
+      r.style.fontSize = "10px";
+      const sz = f.size_gb ? (f.size_gb >= 1 ? (f.size_gb + " GB") : (Math.round(f.size_bytes / (1024 * 1024)) + " MB")) : "?";
+      const lbl = document.createElement("span");
+      lbl.textContent = f.quant + " (" + sz + ")";
+      const btns = document.createElement("div");
+      btns.className = "row";
+      const olB = document.createElement("button");
+      olB.textContent = "Ollama";
+      olB.style.fontSize = "9.5px";
+      olB.style.padding = "1px 5px";
+      olB.addEventListener("click", () => {
+        vscode.postMessage({ type: "hubDownload", payload: { backend: "ollama", model: f.ollama_tag, expected_bytes: f.size_bytes } });
+      });
+      const lmB = document.createElement("button");
+      lmB.textContent = "LM Studio GGUF";
+      lmB.style.fontSize = "9.5px";
+      lmB.style.padding = "1px 5px";
+      lmB.addEventListener("click", () => {
+        vscode.postMessage({ type: "hubDownload", payload: { backend: "lmstudio", repo, filename: f.filename, sha256: f.sha256, expected_bytes: f.size_bytes } });
+      });
+      btns.appendChild(olB);
+      btns.appendChild(lmB);
+      r.appendChild(lbl);
+      r.appendChild(btns);
+      slot.appendChild(r);
+    }
+  }
+
+  if (navTabChat) navTabChat.addEventListener("click", () => switchPanelTab("chat"));
+  if (navTabModels) navTabModels.addEventListener("click", () => switchPanelTab("models"));
+  if (navTabExplore) navTabExplore.addEventListener("click", () => switchPanelTab("explore"));
+  if (navTabImprove) navTabImprove.addEventListener("click", () => switchPanelTab("improve"));
+  const btnImproveRefresh = document.getElementById("btn-improve-refresh");
+  if (btnImproveRefresh) btnImproveRefresh.addEventListener("click", () => vscode.postMessage({ type: "improveLoad" }));
+  const btnImproveAsk = document.getElementById("btn-improve-ask");
+  if (btnImproveAsk) btnImproveAsk.addEventListener("click", () => vscode.postMessage({ type: "improveAskChat" }));
+  const btnImproveUndo = document.getElementById("btn-improve-undo");
+  if (btnImproveUndo) btnImproveUndo.addEventListener("click", () => vscode.postMessage({ type: "undoLastChange" }));
+  if (btnExpModeSym && btnExpModeTxt) {
+    btnExpModeSym.addEventListener("click", () => {
+      state.exploreMode = "symbols";
+      btnExpModeSym.className = "primary";
+      btnExpModeTxt.className = "";
+      runExploreSearch();
+    });
+    btnExpModeTxt.addEventListener("click", () => {
+      state.exploreMode = "text";
+      btnExpModeTxt.className = "primary";
+      btnExpModeSym.className = "";
+      runExploreSearch();
+    });
+  }
+  const btnExploreSearch = document.getElementById("btn-explore-search");
+  if (btnExploreSearch) btnExploreSearch.addEventListener("click", runExploreSearch);
+  if (exploreSearchInput) {
+    exploreSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); runExploreSearch(); }
+    });
+  }
+  const btnMcpRefresh = document.getElementById("btn-mcp-refresh");
+  if (btnMcpRefresh) btnMcpRefresh.addEventListener("click", () => vscode.postMessage({ type: "mcpList" }));
+  const btnMcpSave = document.getElementById("btn-mcp-save");
+  if (btnMcpSave) {
+    btnMcpSave.addEventListener("click", () => {
+      const name = mcpNameInput ? mcpNameInput.value.trim() : "";
+      const command = mcpCmdInput ? mcpCmdInput.value.trim() : "";
+      const args = mcpArgsInput ? mcpArgsInput.value.trim() : "";
+      if (!name || !command) return;
+      vscode.postMessage({ type: "mcpSave", name, command, args });
+      if (mcpNameInput) mcpNameInput.value = "";
+      if (mcpCmdInput) mcpCmdInput.value = "";
+      if (mcpArgsInput) mcpArgsInput.value = "";
+    });
+  }
+  const btnHubRefresh = document.getElementById("btn-hub-refresh");
+  if (btnHubRefresh) btnHubRefresh.addEventListener("click", () => vscode.postMessage({ type: "hubStatus" }));
+  const btnHubSearch = document.getElementById("btn-hub-search");
+  if (btnHubSearch) btnHubSearch.addEventListener("click", runHubSearch);
+  if (hubFitFilter) hubFitFilter.addEventListener("change", runHubSearch);
+  if (hubSearchInput) {
+    hubSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); runHubSearch(); }
+    });
+  }
 
   vscode.postMessage({ type: "webviewReady" });
 })();
