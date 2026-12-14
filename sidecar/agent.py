@@ -835,7 +835,9 @@ def tool(a, session=None, hooks=None, read_only=False):
     base_root = (session or {}).get("root") or ROOT
     kind = a.get("action")
 
-    if read_only and kind not in (READ_ONLY_ACTIONS | {"done"}):
+    if read_only and kind != "done" and not _is_read_only_action(a):
+        if (session or {}).get("untrusted"):
+            return f"ERROR: Restricted Mode (untrusted workspace): '{kind}' is disabled. Only Ask, Plan, and read-only tools are allowed until you Trust this folder."
         return f"ERROR: Read-only role/mode cannot run '{kind}'. Switch to Coder/Agent mode to edit files or run commands."
 
     if (session or {}).get("role") == "improver" and kind not in (READ_ONLY_ACTIONS | {"done", "write", "edit"}):
@@ -1925,7 +1927,8 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     if role_id not in AGENT_ROLES:
         role_id = "coder"
     role_spec = AGENT_ROLES[role_id]
-    effective_ro = (mode == "plan") or bool(role_spec.get("read_only"))
+    effective_ro = (mode == "plan") or bool(role_spec.get("read_only")) or bool(state.get("untrusted"))
+    untrusted_ws = bool(state.get("untrusted"))
     if mode == "agent" and not effective_ro and not getattr(hooks, "has_vscode_tools", False):
         checkpoint(task, root=base_root, hooks=hooks)
     t0 = time.time()
@@ -1993,6 +1996,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "provider": state.get("provider", "auto"),
         "pin_model": state.get("pin_model"),
         "role": role_id,
+        "untrusted": untrusted_ws,
         "nudge_no_edit": 0,
     }
     sample_file = _infer_task_file(task)
@@ -2044,7 +2048,9 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         use_prov = state.get("provider", "auto")
         use_tools = AGENT_TOOLS if state.get("native_tools") else None
         small_local = _is_small_local_model(use_prov, state.get("pin_model"), tier=use_tier)
-        sys_prompt = _build_system_prompt(mode, role_id, small_local=small_local, sample_file=sample_file)
+        sys_prompt = _build_system_prompt("plan" if untrusted_ws else mode, role_id, small_local=small_local, sample_file=sample_file)
+        if untrusted_ws:
+            sys_prompt += "\n[RESTRICTED MODE: Workspace is untrusted. File edits, writes, deletes, git write, and terminal run commands are blocked — respond using read-only inspection only.]"
         hooks.emit("thinking", {"step": step, "max_steps": max_steps, "tier": use_tier, "provider": use_prov, "mode": mode, "role": role_id})
         text = providers.call_llm(full_prompt, sys_prompt, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"), tools=use_tools, on_chunk=chunk_cb, temperature=temp, max_out=max_out, images=(images if step == 1 else None))
         if not text:

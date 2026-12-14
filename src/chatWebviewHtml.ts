@@ -861,7 +861,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   <div class="tab-pane active" id="tab-chat">
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent v0.6.0</strong><br />
+      <strong>HelloGemini Agent v0.6.1</strong><br />
       Modes: <code>Agent</code> (VS Code diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A).<br /><br />
       Type <code>@</code> to attach files/folders, toggle <code>@ Active</code> chip for editor selection, use <code>Undo</code> checkpoints &amp; <code>Compact</code> memory, or switch among 10 roles incl. <code>Self-Improver</code>.
     </div>
@@ -1051,6 +1051,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     exploreMode: "symbols",
     favorites: [],
     inlineCompletions: true,
+    workspaceTrusted: true,
     hubStatus: null,
     hubResults: [],
     hubDownloads: {},
@@ -1570,6 +1571,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const isSmall = isSmallLocalModel(pid, effective);
     const noToolsMatch = noTools.has(effective);
     const weakProvider = pid === "pollinations";
+
+    if (!state.workspaceTrusted) {
+      toolWarningEl.textContent = "Restricted Mode (untrusted folder): Ask, Plan, Models & Explore work read-only; write, delete & terminal run tools are disabled until you Trust this folder.";
+      toolWarningEl.classList.add("show");
+      return;
+    }
 
     if (state.mode !== "agent") {
       toolWarningEl.classList.remove("show");
@@ -2221,6 +2228,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         state.inlineCompletions = msg.inlineCompletions;
         updateTabCompleteBtnUi();
       }
+      if ("workspaceTrusted" in msg) {
+        state.workspaceTrusted = Boolean(msg.workspaceTrusted);
+        updateToolWarning();
+      }
       if ("activeEditor" in msg) {
         state.activeEditor = msg.activeEditor || null;
       }
@@ -2274,6 +2285,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "inlineCompletionsState") {
       state.inlineCompletions = Boolean(msg.enabled);
       updateTabCompleteBtnUi();
+    } else if (msg.type === "workspaceTrustChanged") {
+      state.workspaceTrusted = Boolean(msg.trusted);
+      updateToolWarning();
     } else if (msg.type === "exploreSearchResult") {
       renderExploreResults(msg);
     } else if (msg.type === "mcpListResult") {

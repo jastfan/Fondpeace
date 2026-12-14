@@ -252,6 +252,7 @@ class WebRuntime:
             if "pin_model" in opts:
                 pm = str(opts["pin_model"] or "").strip()
                 self.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
+            self.state["untrusted"] = bool(opts.get("untrusted"))
             self.state["active_context"] = opts.get("active_context") if isinstance(opts.get("active_context"), dict) else None
             self.state["extra_mentions"] = opts.get("extra_mentions") if isinstance(opts.get("extra_mentions"), dict) else None
 

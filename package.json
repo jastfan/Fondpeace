@@ -2,9 +2,15 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "hellogemini",
   "license": "MIT",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Ask, Plan, Models, and Explore run read-only in Restricted Mode; file edits, inline edits, git writes, and terminal commands require Workspace Trust."
+    }
+  },
   "engines": {
     "vscode": "^1.99.0"
   },

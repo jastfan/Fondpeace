@@ -148,6 +148,12 @@ export class VscodeToolHost implements vscode.Disposable {
     }
   }
 
+  private assertWorkspaceTrusted(actionLabel: string): void {
+    if (!vscode.workspace.isTrusted) {
+      throw new Error(`Restricted Mode: '${actionLabel}' is disabled in an untrusted workspace. Trust this folder to enable writes and commands.`);
+    }
+  }
+
   private async readUtf8(uri: vscode.Uri): Promise<string> {
     const targetFs = path.resolve(uri.fsPath);
     for (const doc of vscode.workspace.textDocuments) {
@@ -190,6 +196,9 @@ export class VscodeToolHost implements vscode.Disposable {
    * Open a vscode.diff Approval Card for a code block Apply action from chat.
    */
   async proposeSnippetDiff(targetUri: vscode.Uri, relPath: string, oldContent: string, newContent: string, label: string): Promise<{ ok: boolean; message: string }> {
+    if (!vscode.workspace.isTrusted) {
+      return { ok: false, message: "Restricted Mode: Apply Diff is disabled in an untrusted workspace." };
+    }
     this.assertNotProtectedSource(targetUri.fsPath);
     const id = `snip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const card: ApprovalCardPayload = {
@@ -241,6 +250,9 @@ export class VscodeToolHost implements vscode.Disposable {
     proposedContent: string;
     diffText?: string;
   }): Promise<{ ok: boolean; status: "applied" | "rejected" | "error"; message: string }> {
+    if (!vscode.workspace.isTrusted) {
+      return { ok: false, status: "error", message: "Restricted Mode: Applying suggestions is disabled in an untrusted workspace." };
+    }
     const relArg = String(suggestion.targetPath || "").trim().replace(/\\/g, "/");
     if (!/^(\.hellogemini\/[A-Za-z0-9._-]+\.(md|txt|json)|AGENTS\.md|\.aiignore)$/.test(relArg)) {
       return { ok: false, status: "error", message: `Blocked: Self-Improver can only modify .hellogemini/*.md|txt|json or AGENTS.md (${relArg}).` };
@@ -397,12 +409,16 @@ export class VscodeToolHost implements vscode.Disposable {
       } else if (kind === "read_raw") {
         result = await this.toolReadRaw(String(args.path || ""), Boolean(args.allow_missing));
       } else if (kind === "write_with_diff") {
+        this.assertWorkspaceTrusted("write/edit");
         result = await this.toolWriteWithDiff(callId, args);
       } else if (kind === "delete") {
+        this.assertWorkspaceTrusted("delete");
         result = await this.toolDelete(callId, String(args.path || ""));
       } else if (kind === "run") {
+        this.assertWorkspaceTrusted("run terminal command");
         result = await this.toolRunTerminal(callId, String(args.command || ""), Boolean(args.risky));
       } else if (kind === "git_write") {
+        this.assertWorkspaceTrusted("git stage/commit");
         result = await this.toolGitWrite(callId, args);
       } else if (kind === "diagnostics") {
         result = await this.toolDiagnostics(args.path ? String(args.path) : undefined);
@@ -652,6 +668,7 @@ export class VscodeToolHost implements vscode.Disposable {
   }
 
   private async toolWriteWithDiff(callId: string, args: Record<string, unknown>): Promise<string> {
+    this.assertWorkspaceTrusted("write_with_diff");
     const relArg = String(args.path || "");
     const { uri, rel } = this.resolveSafeUri(relArg);
     this.assertNotProtectedSource(uri.fsPath);
@@ -706,6 +723,7 @@ export class VscodeToolHost implements vscode.Disposable {
   }
 
   private async toolDelete(callId: string, relArg: string): Promise<string> {
+    this.assertWorkspaceTrusted("delete");
     const { uri, rel } = this.resolveSafeUri(relArg);
     this.assertNotProtectedSource(uri.fsPath);
     if (!(await this.exists(uri))) {
@@ -753,6 +771,7 @@ export class VscodeToolHost implements vscode.Disposable {
   }
 
   private async toolGitWrite(callId: string, args: Record<string, unknown>): Promise<string> {
+    this.assertWorkspaceTrusted("git write");
     const op = String(args.op || "stage").trim().toLowerCase() === "commit" ? "commit" : "stage";
     const gitArgs = Array.isArray(args.args) ? args.args.map(String) : [];
     const cmdText = String(args.command || `git ${gitArgs.join(" ")}`).trim();
@@ -802,6 +821,7 @@ export class VscodeToolHost implements vscode.Disposable {
   }
 
   private async toolRunTerminal(callId: string, command: string, risky: boolean): Promise<string> {
+    this.assertWorkspaceTrusted("run");
     if (!command.trim()) return "ERROR: 'run' requires 'command'.";
     if (this.extensionPath) {
       const extNorm = path.resolve(this.extensionPath).toLowerCase().replace(/\\/g, "/");
