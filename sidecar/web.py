@@ -12,6 +12,8 @@ import providers
 import agent
 import improver
 import model_hub
+import orchestrator
+import smart_apply
 
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
@@ -51,6 +53,24 @@ class WebHooks(agent.AgentHooks):
             if entry["ok"]:
                 return entry["result"]
             return entry["error"] or "ERROR: VS Code tool failed without details."
+
+    def ask_question(self, question, options, allow_custom=True):
+        if self.rt.stop_event.is_set():
+            return "Cancelled: task stopped."
+        qid = f"q-{uuid.uuid4().hex[:8]}"
+        ev = threading.Event()
+        entry = {"id": qid, "question": question, "options": options, "allow_custom": bool(allow_custom), "event": ev, "answer": "(cancelled)"}
+        with self.rt.lock:
+            self.rt.pending_questions[qid] = entry
+        self.rt.broadcast("question_needed", {"id": qid, "question": question, "options": options, "allow_custom": bool(allow_custom)})
+        while not ev.wait(timeout=0.35):
+            if self.rt.stop_event.is_set():
+                break
+        with self.rt.lock:
+            self.rt.pending_questions.pop(qid, None)
+            ans = entry["answer"]
+        self.rt.broadcast("question_resolved", {"id": qid, "answer": ans})
+        return ans
 
     def emit(self, event, data=None):
         d = data or {}
@@ -141,6 +161,7 @@ class WebRuntime:
         self.seq = 0
         self.pending = {}
         self.pending_tools = {}
+        self.pending_questions = {}
         self.vscode_tools = os.environ.get("HELLOGEMINI_VSCODE_TOOLS") == "1"
         self.hooks = WebHooks(self)
         if g.ENV_KEYS and not g.STATE["models"]:
@@ -276,6 +297,9 @@ class WebRuntime:
                         t_entry["ok"] = False
                         t_entry["error"] = "Cancelled: task stopped."
                         t_entry["event"].set()
+                    for q_entry in list(self.pending_questions.values()):
+                        q_entry["answer"] = "(cancelled)"
+                        q_entry["event"].set()
 
         threading.Thread(target=_worker, daemon=True).start()
         return True, "started"
@@ -313,7 +337,55 @@ class WebRuntime:
                 t_entry["ok"] = False
                 t_entry["error"] = "Cancelled: task stopped by user."
                 t_entry["event"].set()
+            for q_entry in self.pending_questions.values():
+                q_entry["answer"] = "(cancelled)"
+                q_entry["event"].set()
         self.broadcast("info", {"message": "Stop signal bhej diya gaya hai..."})
+
+    def resolve_question(self, qid, answer):
+        with self.lock:
+            entry = self.pending_questions.get(qid)
+            if not entry:
+                return False
+            entry["answer"] = str(answer or "").strip() or "(skipped)"
+            entry["event"].set()
+            return True
+
+    def start_team(self, goal_text, opts=None):
+        opts = opts or {}
+        with self.lock:
+            if self.running:
+                return False, "Ek task pehle se chal raha hai — pehle Stop karo ya complete hone do."
+            self.running = True
+            self.stop_event.clear()
+            self.state["untrusted"] = bool(opts.get("untrusted"))
+            if "provider" in opts:
+                pv = str(opts["provider"] or "auto").strip().lower()
+                self.state["provider"] = pv if (pv == "auto" or pv in providers.PROVIDER_SPECS) else "auto"
+            if "pin_model" in opts:
+                pm = str(opts["pin_model"] or "").strip()
+                self.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
+        self.broadcast("task_started", {"task": f"/team {goal_text}", "root": self.root})
+
+        def _team_worker():
+            try:
+                self.proj_ctx = agent.load_project_context(self.root)
+                orchestrator.run_team_pipeline(
+                    goal_text, self.history, self.proj_ctx, self.state, self.hooks, self.root,
+                    agent.AGENT_ROLES, agent.tool, agent.load_project_context, agent.run_worktree_coder, agent.run_task,
+                )
+            except Exception as e:
+                self.broadcast("error", {"message": f"Team error: {e}"})
+                self.broadcast("task_finished", {"status": "error", "secs": 0, "edited": [], "tokens": 0})
+            finally:
+                with self.lock:
+                    self.running = False
+                    for q_entry in list(self.pending_questions.values()):
+                        q_entry["answer"] = "(cancelled)"
+                        q_entry["event"].set()
+
+        threading.Thread(target=_team_worker, daemon=True).start()
+        return True, "started"
 
     def health_payload(self):
         with self.lock:
@@ -564,6 +636,19 @@ def make_handler(rt):
                 self._send_json(200, {"symbols": syms})
                 return
 
+            if path == "/api/codebase_search":
+                q = str((qs.get("q") or [""])[0]).strip()
+                if not q:
+                    self._send_json(200, {"matches": []})
+                    return
+                rels = list(agent.iter_files(".", root=rt.root))
+                hits = smart_apply.bm25_codebase_search(
+                    q, rels, lambda r: agent.read_raw(r, root=rt.root),
+                    db_path=os.path.join(rt.root, ".agent_index.db"), limit=15,
+                )
+                self._send_json(200, {"matches": hits})
+                return
+
             if path == "/api/checkpoints":
                 cps = []
                 if os.path.isdir(os.path.join(rt.root, ".git")) and shutil.which("git"):
@@ -647,6 +732,51 @@ def make_handler(rt):
                     return
                 ok, msg = rt.start_task(task_txt, body)
                 self._send_json(200 if ok else 409, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/team":
+                goal_txt = str(body.get("goal") or "").strip()
+                if not goal_txt:
+                    self._send_json(400, {"error": "team goal required"})
+                    return
+                ok, msg = rt.start_team(goal_txt, body)
+                self._send_json(200 if ok else 409, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/question/answer":
+                qid = str(body.get("id") or "").strip()
+                ans = str(body.get("answer") or "").strip()
+                ok = rt.resolve_question(qid, ans)
+                self._send_json(200 if ok else 404, {"ok": ok})
+                return
+
+            if path == "/api/smart_apply":
+                if rt.state.get("untrusted") or body.get("untrusted"):
+                    self._send_json(403, {"ok": False, "error": "Restricted Mode: Smart Apply disabled in untrusted workspace."})
+                    return
+                snippet = str(body.get("snippet") or "")
+                hint = str(body.get("hint") or "")
+                lang = str(body.get("lang") or "")
+                open_rel = str(body.get("path") or "").strip()
+                rels = list(agent.iter_files(".", root=rt.root))
+                target_rel = open_rel or smart_apply.infer_target_file(hint, lang, open_rel, rels)
+                if not target_rel:
+                    self._send_json(400, {"ok": False, "error": "Open a file or include filename in snippet header before clicking Smart Apply."})
+                    return
+                try:
+                    full = agent.safe(target_rel, root=rt.root)
+                    rel = agent.rel_path(full, root=rt.root)
+                except Exception as e:
+                    self._send_json(400, {"ok": False, "error": str(e)})
+                    return
+                if agent.is_protected_source_path(full):
+                    self._send_json(403, {"ok": False, "error": "Protected source guard: cannot modify extension/sidecar files."})
+                    return
+                old_txt = agent.read_raw(rel, root=rt.root) if os.path.isfile(full) else ""
+                prov = str(body.get("provider") or rt.state.get("provider") or "auto")
+                pm = body.get("pin_model") or rt.state.get("pin_model")
+                res_sa = smart_apply.smart_merge_snippet(rel, old_txt, snippet, provider=prov, prefer_model=pm)
+                self._send_json(200 if res_sa.get("ok") else 400, {**res_sa, "path": rel, "old_content": old_txt, "is_new": not os.path.isfile(full)})
                 return
 
             if path == "/api/approve":

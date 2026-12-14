@@ -2,7 +2,7 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "capabilities": {
@@ -247,6 +247,11 @@
           "type": "boolean",
           "default": true,
           "description": "Enable AI inline ghost-text tab autocomplete in the editor."
+        },
+        "hellogemini.nativeTools": {
+          "type": "boolean",
+          "default": false,
+          "description": "Use native LLM function/tool-calling API when supported instead of JSON prompt format."
         }
       }
     },

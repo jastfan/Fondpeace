@@ -6,9 +6,13 @@ Usage:
     python agent.py workspace --auto -q "task"   # one-shot automated run
 """
 import ast, atexit, base64, collections, concurrent.futures, difflib, json, mimetypes, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import browser_agent
 import gemini as g
 import improver
+import orchestrator
 import providers
+import smart_apply
+import web_search
 
 g.HEDGE_AFTER, g.MAX_PARALLEL = 8, 2           # normal fast reply = 1 req; >8s stall -> parallel diverse race
 g.TIMEOUT = 25                                  # avoid 30-90s stalls on busy endpoints
@@ -26,7 +30,11 @@ def is_protected_source_path(full_path):
     """Return True if full_path targets HelloGemini extension or sidecar source code."""
     return improver.is_protected_source_path(full_path, SELF_DIR, EXTENSION_ROOT)
 
-READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs"}
+READ_ONLY_ACTIONS = {
+    "plan", "list", "search", "outline", "read", "diagnostics", "symbols",
+    "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs",
+    "web_search", "fetch_url", "codebase_search", "task_steps", "ask_user", "delegate",
+}
 GIT_READ_ONLY_SUBCMDS = {"status", "diff", "log", "show", "branch"}
 
 
@@ -40,6 +48,14 @@ def _is_read_only_action(act):
             toks = str(act.get("args") or "status").strip().split()
             op = toks[0].lower() if toks else "status"
         return op in GIT_READ_ONLY_SUBCMDS
+    if kind == "browser":
+        return str(act.get("op") or act.get("sub") or "goto").strip().lower() in ("goto", "text", "console", "close")
+    if kind == "spawn_agents":
+        items = act.get("agents") or []
+        return isinstance(items, list) and not any(
+            isinstance(x, dict) and str(x.get("workspace_mode") or "").lower() == "worktree"
+            for x in items
+        )
     return kind in READ_ONLY_ACTIONS
 
 
@@ -229,6 +245,13 @@ Available actions:
 - {{"action":"logs_bg","id":"bg-1","tail":60}}
 - {{"action":"stop_bg","id":"bg-1"}}
 - {{"action":"list_bg"}}
+- {{"action":"codebase_search","query":"relevant keywords or symbol"}}  (BM25 + SQLite symbol ranked search)
+- {{"action":"web_search","query":"...","domain":""}}  (live web docs/issues search)
+- {{"action":"fetch_url","url":"https://..."}}  (read public webpage/docs cleanly)
+- {{"action":"browser","op":"goto|click|fill|text|eval|console|screenshot|close","url":"...","selector":"...","value":"...","path":"shot.png"}}
+- {{"action":"spawn_agents","agents":[{{"role":"architect|researcher|reviewer|security|tester","goal":"..."}}]}}  (parallel multi-agent team fan-out)
+- {{"action":"task_steps","steps":[{{"title":"...","status":"pending|in_progress|done|failed"}}]}}  (update live progress checklist)
+- {{"action":"ask_user","question":"...","options":["Option A","Option B"],"allow_custom":true}}  (ask clarification card)
 - {{"action":"delegate","role":"researcher|reviewer","goal":"focused read-only question"}}
 - {{"action":"worktree","goal":"isolated coding/test experiment in git worktree","apply":false}}
 - {{"action":"screenshot","url":"http://127.0.0.1:8765/","path":"shot.png"}}
@@ -274,6 +297,13 @@ AGENT_TOOLS = [
     {"name": "logs_bg", "description": "Read background job logs", "parameters": {"type": "object", "properties": {"id": {"type": "string"}, "tail": {"type": "integer"}}, "required": ["id"]}},
     {"name": "stop_bg", "description": "Stop background job", "parameters": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "list_bg", "description": "List background jobs", "parameters": {"type": "object", "properties": {}}},
+    {"name": "codebase_search", "description": "Ranked BM25 + symbol codebase search", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {"name": "web_search", "description": "Search public web docs and solutions", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "domain": {"type": "string"}}, "required": ["query"]}},
+    {"name": "fetch_url", "description": "Fetch readable text from a public URL", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
+    {"name": "browser", "description": "Interactive headless Chrome/Edge DevTools QA session (goto, click, fill, text, eval, console, screenshot, close)", "parameters": {"type": "object", "properties": {"op": {"type": "string"}, "url": {"type": "string"}, "selector": {"type": "string"}, "value": {"type": "string"}, "script": {"type": "string"}, "path": {"type": "string"}}, "required": ["op"]}},
+    {"name": "spawn_agents", "description": "Run up to 4 specialist subagents in parallel", "parameters": {"type": "object", "properties": {"agents": {"type": "array", "items": {"type": "object"}}}, "required": ["agents"]}},
+    {"name": "task_steps", "description": "Update visible checklist steps in chat UI", "parameters": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}}, "required": ["steps"]}},
+    {"name": "ask_user", "description": "Pause and ask user a multiple-choice clarification card", "parameters": {"type": "object", "properties": {"question": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}}, "allow_custom": {"type": "boolean"}}, "required": ["question", "options"]}},
     {"name": "delegate", "description": "Delegate read-only research to subagent", "parameters": {"type": "object", "properties": {"role": {"type": "string"}, "goal": {"type": "string"}}, "required": ["goal"]}},
     {"name": "worktree", "description": "Run coder subagent in an isolated git worktree", "parameters": {"type": "object", "properties": {"goal": {"type": "string"}, "apply": {"type": "boolean"}}, "required": ["goal"]}},
     {"name": "screenshot", "description": "Capture webpage screenshot via headless browser", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "path": {"type": "string"}}, "required": ["url"]}},
@@ -404,6 +434,9 @@ def load_ignore_patterns(root=None):
     return pats
 
 
+_SKIP_BINARY_EXTS = (".db", ".sqlite", ".sqlite3", ".pyc", ".pyo", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".exe", ".dll", ".zip", ".vsix", ".pdf", ".woff", ".woff2")
+
+
 def iter_files(sub=".", root=None):
     base_root = os.path.realpath(root or ROOT)
     base = safe(sub, root=base_root) if sub not in ("", ".") else base_root
@@ -428,7 +461,7 @@ def iter_files(sub=".", root=None):
         for n in sorted(names):
             rel = (rr + "/" + n).lstrip("/")
             full = os.path.join(folder, n)
-            if n.startswith(".env") or n.endswith(".bak") or g.is_secret(full, root=base_root):
+            if n.startswith(".env") or n.endswith(".bak") or n.lower().endswith(_SKIP_BINARY_EXTS) or g.is_secret(full, root=base_root):
                 continue
             if pats and g.ignored(rel, False, pats):
                 continue
@@ -1225,6 +1258,80 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'inspect_image' ke liye 'path' chahiye"
         return inspect_image_file(a["path"], a.get("question") or "Describe this image/UI and any visual issues.", root=base_root)
 
+    if kind == "web_search":
+        res_ws = web_search.search_web(a.get("query") or a.get("text") or "", domain=a.get("domain") or "")
+        if not res_ws.get("ok"):
+            return f"ERROR: {res_ws.get('error')}"
+        lines = [f"{i+1}. {r['title']}\n   {r['url']}\n   {r['snippet']}" for i, r in enumerate(res_ws["results"])]
+        return "\n".join(lines) or "(no results)"
+
+    if kind == "fetch_url":
+        res_fu = web_search.fetch_url(a.get("url") or "")
+        if not res_fu.get("ok"):
+            return f"ERROR: {res_fu.get('error')}"
+        return f"[{res_fu['title']} | {res_fu['url']}]\n{res_fu['text']}"
+
+    if kind == "codebase_search":
+        q = str(a.get("query") or a.get("text") or "").strip()
+        if not q:
+            return "ERROR: 'codebase_search' requires 'query'."
+        rel_list = list(iter_files(".", root=base_root))
+        db_p = os.path.join(base_root, ".agent_index.db")
+        hits = smart_apply.bm25_codebase_search(q, rel_list, lambda r: read_raw(r, root=base_root), db_path=db_p, limit=12)
+        if not hits:
+            return "No matching codebase files/symbols found."
+        rows = [f"- {h['path']}:{h['line']} (score={h['score']} syms={h['symbols']})\n{h['snippet']}" for h in hits]
+        return "\n\n".join(rows)
+
+    if kind == "browser":
+        def _save_bshot(out_rel, raw_png):
+            full_s = safe(out_rel, root=base_root)
+            rel_s = rel_path(full_s, root=base_root)
+            if is_protected_source_path(full_s):
+                return f"ERROR: Protected source guard: cannot save screenshot inside {rel_s}"
+            os.makedirs(os.path.dirname(full_s), exist_ok=True)
+            with open(full_s, "wb") as f:
+                f.write(raw_png)
+            if session is not None:
+                session["edited"].add(rel_s)
+            return f"Saved browser screenshot: {rel_s} ({len(raw_png)} bytes)"
+        return browser_agent.SESSION.run_action(a, save_screenshot_fn=_save_bshot)
+
+    if kind == "spawn_agents":
+        return orchestrator.spawn_agents(
+            a.get("agents"),
+            base_root,
+            hooks,
+            tool,
+            load_project_context,
+            run_worktree_coder,
+            AGENT_ROLES,
+            provider=(session or {}).get("provider", "auto"),
+            prefer_model=(session or {}).get("pin_model"),
+            untrusted=bool((session or {}).get("untrusted")),
+        )
+
+    if kind == "task_steps":
+        raw_steps = a.get("steps")
+        if not isinstance(raw_steps, list):
+            return "ERROR: 'task_steps' requires a 'steps' array."
+        clean = [
+            {"title": str(s.get("title") or "").strip()[:120], "status": str(s.get("status") or "pending").lower()}
+            for s in raw_steps[:12] if isinstance(s, dict) and str(s.get("title") or "").strip()
+        ]
+        hooks.emit("steps_update", {"steps": clean})
+        return f"Updated {len(clean)} task steps."
+
+    if kind == "ask_user":
+        q_txt = str(a.get("question") or "").strip()
+        opts = [str(o).strip() for o in (a.get("options") or []) if str(o).strip()][:6]
+        if not q_txt:
+            return "ERROR: 'ask_user' requires 'question'."
+        ask_fn = getattr(hooks, "ask_question", None)
+        if callable(ask_fn):
+            return f"User answered: {ask_fn(q_txt, opts, allow_custom=bool(a.get('allow_custom', True)))}"
+        return f"Ask user question (no interactive UI attached): {q_txt} Options: {opts}"
+
     if kind == "mcp_list":
         return McpManager(base_root).list_all()
 
@@ -1765,6 +1872,16 @@ def expand_at_mentions_detailed(task, root=None, extra_mentions=None):
         if low_tok == "terminal":
             term_txt = extra.get("terminal") or "(no recent agent terminal output captured yet)"
             _add_virtual("terminal", "RECENT TERMINAL OUTPUT", term_txt)
+            continue
+        if low_tok == "codebase":
+            q_cb = re.sub(r"@[A-Za-z0-9_./\\\-]+", " ", str(task or "")).strip() or "main"
+            rel_list = list(iter_files(".", root=base_root))
+            hits = smart_apply.bm25_codebase_search(
+                q_cb, rel_list, lambda r: read_raw(r, root=base_root),
+                db_path=os.path.join(base_root, ".agent_index.db"), limit=6,
+            )
+            cb_txt = "\n\n".join(f"[{h['path']}:{h['line']} score={h['score']}]\n{h['snippet']}" for h in hits) or "No indexed codebase matches found."
+            _add_virtual("codebase", "RANKED CODEBASE CONTEXT (@codebase)", cb_txt)
             continue
         rel = raw_tok.replace("\\", "/").strip("/")
         if rel.startswith("./"):

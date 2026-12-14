@@ -759,6 +759,37 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     flex: 0 0 auto;
   }
   .fav-btn.on { color: #fbbf24; border-color: rgba(251, 191, 36, 0.5); }
+  .task-steps-bar {
+    display: none;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 9px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .task-steps-bar.show { display: flex; }
+  .task-step-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .img-strip { display: none; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
+  .img-strip.show { display: flex; }
+  .img-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 2px 6px; font-size: 10.5px; background: var(--card);
+  }
+  .img-chip img { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; }
+  .q-card, .subagent-card {
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    border-radius: 6px;
+    background: rgba(30, 58, 138, 0.16);
+    padding: 7px 9px;
+    font-size: 11.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .q-opt-row { display: flex; flex-wrap: wrap; gap: 5px; }
 </style>
 </head>
 <body>
@@ -859,32 +890,38 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   </div>
 
   <div class="tab-pane active" id="tab-chat">
+  <div id="task-steps-bar" class="task-steps-bar"></div>
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent v0.6.1</strong><br />
-      Modes: <code>Agent</code> (VS Code diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A).<br /><br />
-      Type <code>@</code> to attach files/folders, toggle <code>@ Active</code> chip for editor selection, use <code>Undo</code> checkpoints &amp; <code>Compact</code> memory, or switch among 10 roles incl. <code>Self-Improver</code>.
+      <strong>HelloGemini Agent v0.7.0</strong><br />
+      Modes: <code>Agent</code> (VS Code diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A), plus <code>/team</code> multi-agent pipeline.<br /><br />
+      Type <code>@</code> (<code>@codebase</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> slash commands, attach screenshots (📷), use <code>Models</code> Hub &amp; <code>Smart Apply</code>.
     </div>
   </div>
 
   <div class="composer">
     <div class="at-popup" id="at-popup"></div>
+    <div class="at-popup" id="slash-popup"></div>
     <div class="tool-warn" id="tool-warning"></div>
+    <div id="img-strip" class="img-strip"></div>
     <div class="context-bar">
       <div class="ctx-left">
         <button class="ctx-chip" id="active-ctx-chip" type="button" title="Toggle active file/selection auto-context">@ Active: none</button>
         <span class="token-chip" id="token-chip" title="Cumulative session tokens">Tok: 0</span>
       </div>
       <div class="ctx-right">
+        <button class="ctx-btn" id="btn-native-tools" type="button" title="Toggle native LLM function calling vs JSON prompt">Tools: JSON</button>
         <button class="ctx-btn" id="btn-tab-complete-toggle" type="button" title="Toggle Inline Tab Autocomplete">Tab: ON</button>
         <button class="ctx-btn" id="btn-compact" type="button" title="Compact conversation context into summary">Compact</button>
         <button class="ctx-btn" id="btn-undo" type="button" title="Undo last agent file change (checkpoint)" disabled>Undo</button>
       </div>
     </div>
-    <textarea id="prompt-input" placeholder="Ask or give a coding task (@ to mention files, Enter = send)"></textarea>
+    <textarea id="prompt-input" placeholder="Ask, @mention (@codebase/@git/@problems), /team, /plan, or paste an image..."></textarea>
     <div class="composer-actions">
       <span class="hint" id="provider-hint">Ready</span>
-      <div class="row">
+      <div class="row" style="gap:5px;">
+        <input id="img-file-input" type="file" accept="image/*" hidden />
+        <button id="btn-attach-img" type="button" title="Attach UI screenshot/image" style="padding:3px 7px;">📷</button>
         <button id="btn-stop" class="danger" style="display:none;">Stop</button>
         <button id="btn-send" class="primary">Send</button>
       </div>
@@ -942,6 +979,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           <span>Codebase Search &amp; Symbols</span>
           <div class="row" style="gap:3px;">
             <button id="btn-exp-mode-sym" class="primary" type="button" style="padding:2px 6px;font-size:10px;">Symbols</button>
+            <button id="btn-exp-mode-rank" type="button" style="padding:2px 6px;font-size:10px;">Ranked</button>
             <button id="btn-exp-mode-txt" type="button" style="padding:2px 6px;font-size:10px;">Text</button>
           </div>
         </div>
@@ -1051,7 +1089,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     exploreMode: "symbols",
     favorites: [],
     inlineCompletions: true,
+    nativeTools: false,
     workspaceTrusted: true,
+    attachedImages: [],
+    slashOpen: false,
+    slashItems: [],
+    slashIndex: 0,
     hubStatus: null,
     hubResults: [],
     hubDownloads: {},
@@ -1093,6 +1136,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const emptyState = document.getElementById("empty-state");
   const toolWarningEl = document.getElementById("tool-warning");
   const atPopupEl = document.getElementById("at-popup");
+  const slashPopupEl = document.getElementById("slash-popup");
+  const taskStepsBar = document.getElementById("task-steps-bar");
+  const imgStripEl = document.getElementById("img-strip");
+  const imgFileInput = document.getElementById("img-file-input");
+  const btnAttachImg = document.getElementById("btn-attach-img");
+  const btnNativeTools = document.getElementById("btn-native-tools");
   const activeCtxChip = document.getElementById("active-ctx-chip");
   const tokenChipEl = document.getElementById("token-chip");
   const btnCompact = document.getElementById("btn-compact");
@@ -1121,6 +1170,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const exploreSearchInput = document.getElementById("explore-search-input");
   const exploreResultsList = document.getElementById("explore-results-list");
   const btnExpModeSym = document.getElementById("btn-exp-mode-sym");
+  const btnExpModeRank = document.getElementById("btn-exp-mode-rank");
   const btnExpModeTxt = document.getElementById("btn-exp-mode-txt");
   const mcpListOutput = document.getElementById("mcp-list-output");
   const mcpNameInput = document.getElementById("mcp-name");
@@ -1316,6 +1366,110 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       html += '<div class="msg-meta">Files: ' + escHtml(files.join(", ")) + "</div>";
     }
     card.innerHTML = html;
+    const actRow = document.createElement("div");
+    actRow.className = "row";
+    actRow.style.marginTop = "5px";
+    const impBtn = document.createElement("button");
+    impBtn.className = "primary";
+    impBtn.style.fontSize = "10.5px";
+    impBtn.style.padding = "2px 8px";
+    impBtn.textContent = "Implement Plan with Coder";
+    impBtn.addEventListener("click", () => {
+      if (state.streaming) return;
+      const planBody = (goal ? goal + "\\n" : "") + (Array.isArray(steps) ? steps.map((s, i) => (i + 1) + ". " + s).join("\\n") : "");
+      vscode.postMessage({ type: "implementWithCoder", planText: planBody });
+    });
+    actRow.appendChild(impBtn);
+    card.appendChild(actRow);
+    messagesEl.appendChild(card);
+    scrollBottom();
+  }
+
+  function renderTaskSteps(steps) {
+    if (!taskStepsBar) return;
+    if (!Array.isArray(steps) || !steps.length) {
+      taskStepsBar.classList.remove("show");
+      taskStepsBar.innerHTML = "";
+      return;
+    }
+    taskStepsBar.innerHTML = '<div style="font-weight:700;font-size:10.5px;color:var(--muted);">Task Checklist</div>';
+    for (const s of steps) {
+      const row = document.createElement("div");
+      row.className = "task-step-row";
+      const ic = s.status === "done" ? "✓" : s.status === "in_progress" ? "●" : s.status === "failed" ? "✗" : s.status === "skipped" ? "–" : "○";
+      const clr = s.status === "done" ? "#34d399" : s.status === "in_progress" ? "#60a5fa" : s.status === "failed" ? "#f87171" : "var(--muted)";
+      row.innerHTML = '<span style="color:' + clr + ';font-weight:700;">' + ic + '</span><span>' + escHtml(s.title || "") + "</span>";
+      taskStepsBar.appendChild(row);
+    }
+    taskStepsBar.classList.add("show");
+  }
+
+  function renderOrUpdateSubagentCard(d) {
+    if (!d || !d.id || !messagesEl) return;
+    if (emptyState) emptyState.style.display = "none";
+    const domId = "subcard-" + d.id;
+    let el = document.getElementById(domId);
+    if (!el) {
+      el = document.createElement("div");
+      el.id = domId;
+      el.className = "subagent-card";
+      messagesEl.appendChild(el);
+    }
+    const cls = d.status === "done" ? "ok" : (d.status === "error" || d.status === "cancelled" ? "err" : "warn");
+    el.innerHTML =
+      '<div class="card-head"><span>Subagent: ' + escHtml(d.name || d.role || "Agent") + '</span>' +
+      '<span class="badge ' + cls + '">' + escHtml((d.status || "running") + (d.step ? " " + d.step + "/" + (d.max_steps || 8) : "")) + '</span></div>' +
+      '<div style="color:var(--muted);font-size:10.5px;">' + escHtml(d.goal || "") + '</div>' +
+      (d.detail ? '<div class="card-cmd">' + escHtml(d.detail) + "</div>" : "");
+    scrollBottom();
+  }
+
+  function renderQuestionCard(d) {
+    if (!d || !d.id || !messagesEl) return;
+    if (emptyState) emptyState.style.display = "none";
+    removeTransientStatus();
+    const card = document.createElement("div");
+    card.id = "qcard-" + d.id;
+    card.className = "q-card";
+    card.innerHTML = '<div class="card-head"><span>Agent Clarification Needed</span><span class="badge warn">Waiting</span></div>' +
+      '<div><strong>' + escHtml(d.question || "") + "</strong></div>";
+    const optsRow = document.createElement("div");
+    optsRow.className = "q-opt-row";
+    const lockCard = (ans) => {
+      card.querySelectorAll("button, input").forEach((el) => { el.disabled = true; });
+      const b = card.querySelector(".badge");
+      if (b) { b.className = "badge ok"; b.textContent = "Answered: " + String(ans).slice(0, 30); }
+    };
+    for (const opt of (d.options || [])) {
+      const btn = document.createElement("button");
+      btn.className = "primary";
+      btn.textContent = opt;
+      btn.addEventListener("click", () => {
+        lockCard(opt);
+        vscode.postMessage({ type: "questionAnswer", id: d.id, answer: opt });
+      });
+      optsRow.appendChild(btn);
+    }
+    card.appendChild(optsRow);
+    if (d.allow_custom !== false) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.style.flex = "1";
+      inp.placeholder = "Or type a custom answer...";
+      const sendB = document.createElement("button");
+      sendB.textContent = "Reply";
+      sendB.addEventListener("click", () => {
+        const v = inp.value.trim();
+        if (!v) return;
+        lockCard(v);
+        vscode.postMessage({ type: "questionAnswer", id: d.id, answer: v });
+      });
+      row.appendChild(inp);
+      row.appendChild(sendB);
+      card.appendChild(row);
+    }
     messagesEl.appendChild(card);
     scrollBottom();
   }
@@ -1459,6 +1613,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       if (metaText) {
         const meta = wrap.querySelector(".msg-meta");
         meta.textContent = metaText;
+      }
+      if ((state.mode === "ask" || state.mode === "plan") && (finalText || "").length > 40 && !wrap.querySelector(".handoff-btn")) {
+        const hb = document.createElement("button");
+        hb.type = "button";
+        hb.className = "code-act-btn handoff-btn";
+        hb.style.marginTop = "4px";
+        hb.textContent = "Implement with Coder";
+        const captured = finalText;
+        hb.addEventListener("click", () => {
+          if (!state.streaming) vscode.postMessage({ type: "implementWithCoder", planText: captured });
+        });
+        wrap.appendChild(hb);
       }
     }
     state.activeBubbleId = null;
@@ -1827,12 +1993,156 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     }, 55);
   }
 
+  const SLASH_CMDS = [
+    { cmd: "/team", desc: "Run parallel Architect+Researcher -> Coder -> Reviewer pipeline" },
+    { cmd: "/plan", desc: "Switch to read-only Plan mode & plan this task" },
+    { cmd: "/ask", desc: "Switch to fast streaming Ask mode" },
+    { cmd: "/agent", desc: "Switch to Agent mode" },
+    { cmd: "/research", desc: "Run read-only Researcher role" },
+    { cmd: "/review", desc: "Run read-only Reviewer role" },
+    { cmd: "/test", desc: "Switch to Tester role & run tests" },
+    { cmd: "/fix", desc: "Switch to Debugger role & fix issue" },
+    { cmd: "/compact", desc: "Compact conversation history" },
+    { cmd: "/undo", desc: "Undo last agent edit checkpoint" },
+    { cmd: "/models", desc: "Open Local Model Hub tab" },
+    { cmd: "/explore", desc: "Open Codebase & MCP Explorer tab" },
+    { cmd: "/improve", desc: "Open Self-Improver & Metrics tab" },
+  ];
+
+  function closeSlashPopup() {
+    state.slashOpen = false;
+    state.slashItems = [];
+    state.slashIndex = 0;
+    if (slashPopupEl) {
+      slashPopupEl.classList.remove("open");
+      slashPopupEl.innerHTML = "";
+    }
+  }
+
+  function detectSlashTrigger() {
+    if (!slashPopupEl) return;
+    const val = promptInput.value;
+    if (!val.startsWith("/") || /\\s/.test(val)) {
+      closeSlashPopup();
+      return;
+    }
+    const q = val.toLowerCase();
+    const matches = SLASH_CMDS.filter((c) => c.cmd.startsWith(q));
+    if (!matches.length) { closeSlashPopup(); return; }
+    state.slashItems = matches;
+    state.slashIndex = Math.min(state.slashIndex, matches.length - 1);
+    state.slashOpen = true;
+    slashPopupEl.innerHTML = "";
+    matches.forEach((it, idx) => {
+      const row = document.createElement("div");
+      row.className = "at-item" + (idx === state.slashIndex ? " active" : "");
+      row.innerHTML = '<strong>' + escHtml(it.cmd) + '</strong><span class="at-kind" style="max-width:65%;overflow:hidden;text-overflow:ellipsis;">' + escHtml(it.desc) + "</span>";
+      row.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        applySlashSelection(it.cmd);
+      });
+      slashPopupEl.appendChild(row);
+    });
+    slashPopupEl.classList.add("open");
+  }
+
+  function applySlashSelection(cmd) {
+    closeSlashPopup();
+    if (["/compact", "/undo", "/models", "/explore", "/improve"].includes(cmd)) {
+      promptInput.value = "";
+      if (cmd === "/compact") vscode.postMessage({ type: "compactChat" });
+      else if (cmd === "/undo") vscode.postMessage({ type: "undoLastChange" });
+      else switchPanelTab(cmd.slice(1));
+      return;
+    }
+    promptInput.value = cmd + " ";
+    promptInput.focus();
+  }
+
+  function renderImgStrip() {
+    if (!imgStripEl) return;
+    imgStripEl.innerHTML = "";
+    if (!state.attachedImages.length) { imgStripEl.classList.remove("show"); return; }
+    imgStripEl.classList.add("show");
+    state.attachedImages.forEach((im, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "img-chip";
+      const thumb = document.createElement("img");
+      thumb.src = "data:" + im.mime + ";base64," + im.data_b64;
+      const lbl = document.createElement("span");
+      lbl.textContent = im.name || ("image-" + (idx + 1));
+      const rm = document.createElement("button");
+      rm.textContent = "×";
+      rm.style.padding = "0 4px";
+      rm.addEventListener("click", () => {
+        state.attachedImages.splice(idx, 1);
+        renderImgStrip();
+      });
+      chip.appendChild(thumb); chip.appendChild(lbl); chip.appendChild(rm);
+      imgStripEl.appendChild(chip);
+    });
+  }
+
+  function attachImageFile(file) {
+    if (!file || !file.type || !file.type.startsWith("image/") || state.attachedImages.length >= 3) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      const m = /^data:([^;]+);base64,(.+)$/.exec(res);
+      if (!m) return;
+      state.attachedImages.push({ mime: m[1], data_b64: m[2], name: file.name || "pasted.png" });
+      renderImgStrip();
+    };
+    reader.readAsDataURL(file);
+  }
+
   function sendPrompt() {
-    const text = promptInput.value.trim();
+    let text = promptInput.value.trim();
     if (!text || state.streaming || state.syncingProvider) return;
     closeAtPopup();
+    closeSlashPopup();
+    if (text === "/compact") { promptInput.value = ""; vscode.postMessage({ type: "compactChat" }); return; }
+    if (text === "/undo") { promptInput.value = ""; vscode.postMessage({ type: "undoLastChange" }); return; }
+    if (["/models", "/explore", "/improve"].includes(text)) { promptInput.value = ""; switchPanelTab(text.slice(1)); return; }
+
+    if (text.startsWith("/team ")) {
+      const goal = text.slice(6).trim();
+      if (!goal) return;
+      promptInput.value = "";
+      renderTaskSteps([]);
+      createMessageBubble("user", text, "user");
+      setStreaming(true);
+      state.activeRawText = "";
+      setTransientStatus("Team Pipeline (Architect+Researcher -> Coder -> Reviewer)...");
+      vscode.postMessage({ type: "startTeam", goal });
+      return;
+    }
+
+    const slashMap = {
+      "/plan ": { mode: "plan" },
+      "/ask ": { mode: "ask" },
+      "/agent ": { mode: "agent" },
+      "/research ": { mode: "plan", role: "researcher" },
+      "/review ": { mode: "plan", role: "reviewer" },
+      "/test ": { mode: "agent", role: "tester" },
+      "/fix ": { mode: "agent", role: "debugger" },
+    };
+    for (const [pfx, cfg] of Object.entries(slashMap)) {
+      if (text.toLowerCase().startsWith(pfx)) {
+        text = text.slice(pfx.length).trim();
+        if (!text) return;
+        if (cfg.mode) { applyModeUi(cfg.mode); vscode.postMessage({ type: "selectMode", mode: cfg.mode }); }
+        if (cfg.role) { applyRoleUi(cfg.role); vscode.postMessage({ type: "selectRole", role: cfg.role }); }
+        break;
+      }
+    }
+
+    const imgs = state.attachedImages.slice();
+    state.attachedImages = [];
+    renderImgStrip();
+    renderTaskSteps([]);
     promptInput.value = "";
-    createMessageBubble("user", text, "user");
+    createMessageBubble("user", text + (imgs.length ? "\\n[" + imgs.length + " image(s) attached]" : ""), "user");
     setStreaming(true);
     state.activeRawText = "";
     if (state.mode === "ask") {
@@ -1853,6 +2163,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       provider: providerSel.value,
       model: modelOverride,
       activeContextEnabled: state.activeCtxEnabled,
+      images: imgs,
     });
   }
 
@@ -1874,6 +2185,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   });
   function clearChatUi() {
     messagesEl.innerHTML = "";
+    renderTaskSteps([]);
     if (emptyState) {
       emptyState.style.display = "block";
       messagesEl.appendChild(emptyState);
@@ -2080,7 +2392,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         btn.textContent = "Copied!";
         setTimeout(() => { btn.textContent = orig; }, 1200);
       } else if (act === "apply") {
-        vscode.postMessage({ type: "applyCodeBlock", code: codeText });
+        const langEl = wrap ? wrap.querySelector(".code-head span") : null;
+        const msgWrap = wrap ? wrap.closest(".msg-body") : null;
+        const hintTxt = msgWrap ? (msgWrap.textContent || "").slice(0, 600) : "";
+        vscode.postMessage({ type: "applyCodeBlock", code: codeText, lang: langEl ? langEl.textContent : "", hint: hintTxt });
       }
     });
   }
@@ -2104,12 +2419,49 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       vscode.postMessage({ type: "undoLastChange" });
     });
   }
-  promptInput.addEventListener("input", detectAtTrigger);
-  promptInput.addEventListener("click", detectAtTrigger);
+  if (btnAttachImg && imgFileInput) {
+    btnAttachImg.addEventListener("click", () => imgFileInput.click());
+    imgFileInput.addEventListener("change", () => {
+      if (imgFileInput.files && imgFileInput.files[0]) attachImageFile(imgFileInput.files[0]);
+      imgFileInput.value = "";
+    });
+  }
+  promptInput.addEventListener("paste", (ev) => {
+    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith("image/")) {
+        const f = it.getAsFile();
+        if (f) { attachImageFile(f); ev.preventDefault(); break; }
+      }
+    }
+  });
+  function updateNativeToolsBtnUi() {
+    if (!btnNativeTools) return;
+    btnNativeTools.textContent = state.nativeTools ? "Tools: Native" : "Tools: JSON";
+    btnNativeTools.classList.toggle("primary", Boolean(state.nativeTools));
+  }
+  if (btnNativeTools) {
+    btnNativeTools.addEventListener("click", () => {
+      vscode.postMessage({ type: "toggleNativeTools" });
+    });
+  }
+  promptInput.addEventListener("input", () => { detectAtTrigger(); detectSlashTrigger(); });
+  promptInput.addEventListener("click", () => { detectAtTrigger(); detectSlashTrigger(); });
   promptInput.addEventListener("blur", () => {
-    setTimeout(closeAtPopup, 140);
+    setTimeout(() => { closeAtPopup(); closeSlashPopup(); }, 140);
   });
   promptInput.addEventListener("keydown", (e) => {
+    if (state.slashOpen && state.slashItems.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); state.slashIndex = (state.slashIndex + 1) % state.slashItems.length; detectSlashTrigger(); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); state.slashIndex = (state.slashIndex - 1 + state.slashItems.length) % state.slashItems.length; detectSlashTrigger(); return; }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const ch = state.slashItems[state.slashIndex];
+        if (ch) applySlashSelection(ch.cmd);
+        return;
+      }
+      if (e.key === "Escape") { e.preventDefault(); closeSlashPopup(); return; }
+    }
     if (state.atOpen && state.atItems.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -2228,6 +2580,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         state.inlineCompletions = msg.inlineCompletions;
         updateTabCompleteBtnUi();
       }
+      if (typeof msg.nativeTools === "boolean") {
+        state.nativeTools = msg.nativeTools;
+        updateNativeToolsBtnUi();
+      }
       if ("workspaceTrusted" in msg) {
         state.workspaceTrusted = Boolean(msg.workspaceTrusted);
         updateToolWarning();
@@ -2285,6 +2641,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "inlineCompletionsState") {
       state.inlineCompletions = Boolean(msg.enabled);
       updateTabCompleteBtnUi();
+    } else if (msg.type === "nativeToolsState") {
+      state.nativeTools = Boolean(msg.enabled);
+      updateNativeToolsBtnUi();
+    } else if (msg.type === "handoffCoderReady") {
+      applyModeUi(msg.mode || "agent");
+      applyRoleUi(msg.role || "coder");
+      setStreaming(true);
+      setTransientStatus("Handed off to Coder (Agent mode)...");
     } else if (msg.type === "workspaceTrustChanged") {
       state.workspaceTrusted = Boolean(msg.trusted);
       updateToolWarning();
@@ -2386,6 +2750,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         setTransientStatus(data.message || "Escalating to smart model tier...");
       } else if (ev.type === "verifier") {
         setTransientStatus("Review: " + (data.feedback || (data.pass ? "passed" : "issues found")));
+      } else if (ev.type === "steps_update") {
+        renderTaskSteps(data.steps || []);
+      } else if (ev.type === "subagent_card") {
+        renderOrUpdateSubagentCard(data);
+      } else if (ev.type === "question_needed") {
+        renderQuestionCard(data);
       } else if (ev.type === "usage") {
         if (data.session_totals) {
           state.tokenUsage = data.session_totals;
@@ -2595,7 +2965,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       exploreResultsList.innerHTML = '<div style="color:#fecaca;">' + escHtml(d.error) + "</div>";
       return;
     }
-    const rows = msg.kind === "text" ? (d.matches || []) : (d.symbols || []);
+    const rows = (msg.kind === "text" || msg.kind === "codebase") ? (d.matches || []) : (d.symbols || []);
     exploreResultsList.innerHTML = "";
     if (!rows.length) {
       exploreResultsList.innerHTML = '<div style="color:var(--muted);">No results found.</div>';
@@ -2606,8 +2976,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       card.className = "hub-item";
       const filePath = r.path || "";
       const ln = r.line || 1;
-      const headLbl = msg.kind === "text" ? (filePath + ":" + ln) : ((r.name || "") + " (" + (r.kind || "sym") + ")");
-      const subLbl = msg.kind === "text" ? (r.text || "") : (filePath + ":" + ln);
+      const headLbl = msg.kind === "codebase"
+        ? (filePath + ":" + ln + " (score " + (r.score || 0) + ")")
+        : (msg.kind === "text" ? (filePath + ":" + ln) : ((r.name || "") + " (" + (r.kind || "sym") + ")"));
+      const subLbl = msg.kind === "codebase"
+        ? (((r.symbols && r.symbols.length) ? ("[" + r.symbols.join(", ") + "] ") : "") + String(r.snippet || "").replace(/\\s+/g, " "))
+        : (msg.kind === "text" ? (r.text || "") : (filePath + ":" + ln));
       card.innerHTML =
         '<div class="row" style="justify-content:space-between;"><strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(headLbl) + "</strong></div>" +
         '<div style="color:var(--muted);font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(subLbl) + "</div>";
@@ -2925,19 +3299,17 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   if (btnImproveAsk) btnImproveAsk.addEventListener("click", () => vscode.postMessage({ type: "improveAskChat" }));
   const btnImproveUndo = document.getElementById("btn-improve-undo");
   if (btnImproveUndo) btnImproveUndo.addEventListener("click", () => vscode.postMessage({ type: "undoLastChange" }));
-  if (btnExpModeSym && btnExpModeTxt) {
-    btnExpModeSym.addEventListener("click", () => {
-      state.exploreMode = "symbols";
-      btnExpModeSym.className = "primary";
-      btnExpModeTxt.className = "";
+  if (btnExpModeSym && btnExpModeTxt && btnExpModeRank) {
+    const _setExpBtn = (mode) => {
+      state.exploreMode = mode;
+      btnExpModeSym.className = mode === "symbols" ? "primary" : "";
+      btnExpModeRank.className = mode === "codebase" ? "primary" : "";
+      btnExpModeTxt.className = mode === "text" ? "primary" : "";
       runExploreSearch();
-    });
-    btnExpModeTxt.addEventListener("click", () => {
-      state.exploreMode = "text";
-      btnExpModeTxt.className = "primary";
-      btnExpModeSym.className = "";
-      runExploreSearch();
-    });
+    };
+    btnExpModeSym.addEventListener("click", () => _setExpBtn("symbols"));
+    btnExpModeRank.addEventListener("click", () => _setExpBtn("codebase"));
+    btnExpModeTxt.addEventListener("click", () => _setExpBtn("text"));
   }
   const btnExploreSearch = document.getElementById("btn-explore-search");
   if (btnExploreSearch) btnExploreSearch.addEventListener("click", runExploreSearch);
