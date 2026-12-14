@@ -19,7 +19,35 @@ STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 BACKUP_ROOT = os.path.join(STATE_DIR, ".ai_backup")
 LOG_DIR = os.path.join(STATE_DIR, ".agent_logs")
 
-READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "git", "list_bg", "logs_bg", "mcp_list", "inspect_image"}
+READ_ONLY_ACTIONS = {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs"}
+GIT_READ_ONLY_SUBCMDS = {"status", "diff", "log", "show", "branch"}
+
+
+def _is_read_only_action(act):
+    if not isinstance(act, dict):
+        return False
+    kind = act.get("action")
+    if kind == "git":
+        op = str(act.get("op") or act.get("sub") or "").strip().lower()
+        if not op:
+            toks = str(act.get("args") or "status").strip().split()
+            op = toks[0].lower() if toks else "status"
+        return op in GIT_READ_ONLY_SUBCMDS
+    return kind in READ_ONLY_ACTIONS
+
+
+def _action_sig(act):
+    if not isinstance(act, dict):
+        return ("?", "", None, None)
+    kind = act.get("action")
+    if kind == "git":
+        target = f"{act.get('op') or act.get('sub') or ''}|{act.get('args') or ''}|{act.get('paths') or ''}|{act.get('message') or ''}"
+    else:
+        target = str(act.get("path") or act.get("text") or act.get("query") or "")
+    return (kind, target, act.get("start"), act.get("end"))
+MENTION_FILE_MAX_CHARS = 8000
+MENTION_TOTAL_MAX_CHARS = 24000
+ACTIVE_CONTEXT_MAX_CHARS = 10000
 
 AGENT_ROLES = {
     "coder": {
@@ -29,12 +57,26 @@ AGENT_ROLES = {
         "summary": "Autonomous coder: reads files, applies minimal diffs, runs tests",
         "instruction": "Focus on implementing requested changes cleanly with minimal diffs and verifying syntax/tests.",
     },
+    "architect": {
+        "id": "architect",
+        "name": "Architect",
+        "read_only": True,
+        "summary": "Read-only system architect: designs APIs, module boundaries & clean patterns",
+        "instruction": "Read-only architecture mode: inspect project layout, symbols, and data flow; design scalable module boundaries, interfaces, and migration plans with file:line citations.",
+    },
     "debugger": {
         "id": "debugger",
         "name": "Debugger",
         "read_only": False,
         "summary": "Diagnostics & bug fixer: inspects errors, traces root cause, patches & re-tests",
         "instruction": "Start by checking 'diagnostics', relevant code, and tests to find the exact root cause before making a minimal fix and re-verifying.",
+    },
+    "refactorer": {
+        "id": "refactorer",
+        "name": "Refactorer",
+        "read_only": False,
+        "summary": "Clean-code refactor specialist: removes duplication, extracts helpers & improves types",
+        "instruction": "Refactor cleanly without changing external behavior: eliminate duplicate logic, extract focused helpers, tighten types, and re-verify syntax/tests after edits.",
     },
     "tester": {
         "id": "tester",
@@ -50,6 +92,13 @@ AGENT_ROLES = {
         "summary": "Read-only code & security reviewer: audits diffs, diagnostics, bugs & edge cases",
         "instruction": "Read-only review mode: inspect 'git' diff/status, 'diagnostics', and source carefully; report concrete bugs, regressions, security risks, and missing tests with file:line citations.",
     },
+    "security": {
+        "id": "security",
+        "name": "Security Auditor",
+        "read_only": True,
+        "summary": "Read-only security specialist: checks secrets, injection, path/command safety & auth",
+        "instruction": "Read-only security audit mode: scan for leaked keys, unsanitized shell/SQL/HTML/path inputs, missing approval guards, and permission bypasses with exact file:line citations.",
+    },
     "researcher": {
         "id": "researcher",
         "name": "Researcher",
@@ -61,8 +110,15 @@ AGENT_ROLES = {
         "id": "planner",
         "name": "Planner",
         "read_only": True,
-        "summary": "Read-only architect: produces structured step-by-step plans before editing",
+        "summary": "Read-only planner: produces structured step-by-step plans before editing",
         "instruction": "Read-only planning mode: inspect key files first, then emit a 'plan' action and a structured Markdown implementation roadmap.",
+    },
+    "improver": {
+        "id": "improver",
+        "name": "Self-Improver",
+        "read_only": False,
+        "summary": "Meta-agent: inspects audit logs & tool failures, upgrades .hellogemini/rules.md & prompts",
+        "instruction": "Self-improvement specialist: start with 'inspect_logs' and 'diagnostics'/'read' to audit past tool errors, retries, and friction in this repo; then propose concise, high-signal project rules in '.hellogemini/rules.md' (or targeted code/prompt fixes) using approval diffs.",
     },
 }
 
@@ -72,17 +128,24 @@ def list_agent_roles():
         {"id": r["id"], "name": r["name"], "read_only": r["read_only"], "summary": r["summary"]}
         for r in AGENT_ROLES.values()
     ]
-RISKY_PATTERNS = (
-    r"\brm\s+-[rf]{1,2}\b",
-    r"\bdel\s+/[^\n]*[fsq]",
-    r"\brmdir\s+/s\b",
-    r"\bformat\b",
-    r"\bmkfs\b",
+BLOCKED_RISKY_PATTERNS = (
+    r"\brm\s+-[^\n]*r[^\n]*f|\brm\s+-[^\n]*f[^\n]*r",
+    r"\bdel\s+[^\n]*(?:/[sqf]|-[sqf])",
+    r"\b(?:rmdir|rd)\s+[^\n]*/s\b",
+    r"\bRemove-Item\b[^\n]*-(?:Recurse|Force)",
+    r"\bformat(?:\.com)?\s+[a-z]:",
+    r"\bmkfs(?:\.[a-z0-9]+)?\b",
+    r"\bdd\s+if=",
+    r"\bdiskpart\b",
     r"\bshutdown\b",
     r"\breboot\b",
-    r"\bgit\s+(reset\s+--hard|clean\s+-[fd]|push\s+--force|push\s+-f)\b",
-    r"\b(curl|wget|irm)\b[^|\n]*\|\s*(sh|bash|python|powershell|pwsh|cmd)",
-    r"\bRemove-Item\b[^\n]*-(Recurse|Force)",
+    r"\bbcdedit\b",
+    r"\breg\s+delete\s+HK(?:LM|CR|CU)\\",
+    r"\b(?:curl|wget|irm|iwr)\b[^|\n]*\|\s*(?:sh|bash|python|powershell|pwsh|cmd|iex)",
+    r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;",
+)
+RISKY_PATTERNS = BLOCKED_RISKY_PATTERNS + (
+    r"\bgit\s+(?:reset\s+--hard|clean\s+-[fd]|push\s+--force|push\s+-f)\b",
 )
 
 BG_LOCK = threading.Lock()
@@ -152,7 +215,8 @@ Available actions:
 - {{"action":"edit","path":"...","edits":[{{"find":"exact text","replace":"new text"}}]}}  (also supports line-based {{"line":1,"insert":"..."}} or {{"start_line":1,"end_line":2,"replace":"..."}})
 - {{"action":"write","path":"...","content":"full file"}}
 - {{"action":"delete","path":"..."}}
-- {{"action":"git","args":"status --short"}}
+- {{"action":"git","args":"status --short"}}  (read-only: status/diff/log/show/branch; write via approval card: stage/add/commit; push blocked)
+- {{"action":"inspect_logs","limit":5}}  (audit recent agent session logs, errors & retries)
 - {{"action":"run","command":"..."}}
 - {{"action":"start_bg","command":"..."}}  (long-running servers/watchers)
 - {{"action":"logs_bg","id":"bg-1","tail":60}}
@@ -196,7 +260,8 @@ AGENT_TOOLS = [
     {"name": "edit", "description": "Apply exact find/replace hunks", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}}, "required": ["path", "edits"]}},
     {"name": "write", "description": "Write full file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
     {"name": "delete", "description": "Delete a file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-    {"name": "git", "description": "Read-only git status/diff/log", "parameters": {"type": "object", "properties": {"args": {"type": "string"}}}},
+    {"name": "git", "description": "Git status/diff/log (auto) or stage/commit (manual approval card; push disabled)", "parameters": {"type": "object", "properties": {"args": {"type": "string"}, "op": {"type": "string"}, "message": {"type": "string"}}}},
+    {"name": "inspect_logs", "description": "Inspect recent agent session audit logs, errors and retry telemetry", "parameters": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
     {"name": "run", "description": "Run a shell command", "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
     {"name": "start_bg", "description": "Start background server/process", "parameters": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
     {"name": "logs_bg", "description": "Read background job logs", "parameters": {"type": "object", "properties": {"id": {"type": "string"}, "tail": {"type": "integer"}}, "required": ["id"]}},
@@ -242,7 +307,7 @@ class _ReadOnlyProxyHooks(AgentHooks):
         return False
 
     def vscode_tool_call(self, kind, args=None):
-        if not self._parent or kind not in {"list", "search", "outline", "read", "read_raw", "diagnostics", "symbols"}:
+        if not self._parent or kind not in {"list", "search", "outline", "read", "read_raw", "diagnostics", "symbols", "inspect_logs"}:
             return None
         return self._parent.vscode_tool_call(kind, args)
 
@@ -366,6 +431,14 @@ def iter_files(sub=".", root=None):
 def read_raw(path, root=None):
     with open(safe(path, root=root), encoding="utf-8", errors="replace", newline="") as f:
         return f.read()
+
+
+def is_blocked_risky_command(cmd):
+    c = str(cmd or "")
+    for pat in BLOCKED_RISKY_PATTERNS:
+        if re.search(pat, c, flags=re.IGNORECASE):
+            return pat
+    return None
 
 
 def is_risky_command(cmd):
@@ -746,8 +819,36 @@ def tool(a, session=None, hooks=None, read_only=False):
     base_root = (session or {}).get("root") or ROOT
     kind = a.get("action")
 
-    if read_only and kind not in {"plan", "list", "search", "outline", "read", "diagnostics", "symbols", "git", "done"}:
+    if read_only and kind not in (READ_ONLY_ACTIONS | {"done"}):
         return f"ERROR: Read-only role/mode cannot run '{kind}'. Switch to Coder/Agent mode to edit files or run commands."
+
+    if kind == "inspect_logs":
+        try:
+            lim = max(1, min(int(a.get("limit") or 6), 20))
+        except Exception:
+            lim = 6
+        os.makedirs(LOG_DIR, exist_ok=True)
+        files = sorted((f for f in os.listdir(LOG_DIR) if f.endswith(".jsonl")), reverse=True)[:lim]
+        if not files:
+            return "(No audit session logs recorded yet.)"
+        out = []
+        for fn in files:
+            p = os.path.join(LOG_DIR, fn)
+            rows = []
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for ln in f:
+                        try:
+                            rows.append(json.loads(ln))
+                        except Exception:
+                            pass
+            except OSError:
+                continue
+            errs = sum(1 for r in rows if r.get("error"))
+            task_txt = next((str(r.get("task") or "")[:90] for r in rows if r.get("event") == "task_start"), "?")
+            actions_seq = [f"{(r.get('action') or {}).get('action', '?')}{'[ERR]' if r.get('error') else ''}" for r in rows if r.get("step")]
+            out.append(f"- {fn}: steps={len(actions_seq)} errors={errs} task={task_txt!r} seq=[{', '.join(actions_seq[-10:])}]")
+        return "\n".join(out)
 
     if kind == "plan":
         goal = str(a.get("goal") or "").strip()
@@ -934,23 +1035,76 @@ def tool(a, session=None, hooks=None, read_only=False):
         return f"delete kar di ({rel})"
 
     if kind == "git":
-        args_str = str(a.get("args") or "status --short").strip()
-        parts = args_str.split()
-        allowed_sub = {"status", "diff", "log", "show", "branch"}
-        if not parts or parts[0] not in allowed_sub:
-            return f"ERROR: sirf read-only git ({', '.join(sorted(allowed_sub))}) allowed hai"
-        if not os.path.isdir(os.path.join(base_root, ".git")):
-            return "(abhi git repo initialize nahi hai)"
-        r = subprocess.run(["git"] + parts, cwd=base_root, capture_output=True, text=True, errors="replace", timeout=30)
-        return _clip_text((r.stdout + r.stderr).strip() or "(no output)")
+        op = str(a.get("op") or a.get("sub") or "").strip().lower()
+        args_str = str(a.get("args") or "").strip()
+        if op == "stage":
+            paths_arg = a.get("paths") or (args_str.split() if args_str else ["."])
+            if isinstance(paths_arg, str):
+                paths_arg = [paths_arg]
+            parts = ["add", "--"] + [str(x) for x in paths_arg if str(x).strip()]
+        elif op == "commit":
+            msg_c = str(a.get("message") or args_str or "").strip()
+            if not msg_c:
+                return "ERROR: 'git commit' requires a non-empty commit message."
+            parts = ["commit", "-m", msg_c]
+        elif op in ("status", "diff", "log", "show", "branch", "push", "add"):
+            extra = args_str.split() if args_str else ([] if op != "log" else ["-n", "10", "--oneline"])
+            if op == "status" and not extra:
+                extra = ["--short"]
+            parts = [op] + extra
+        elif args_str:
+            parts = args_str.split()
+        else:
+            parts = ["status", "--short"]
+
+        sub = parts[0].lower() if parts else "status"
+        if sub == "push" or any(p.lower() == "push" for p in parts):
+            return "ERROR: 'git push' is never executed automatically by HelloGemini Agent for safety. Push manually after reviewing your commits."
+
+        allowed_ro = {"status", "diff", "log", "show", "branch"}
+        if sub in allowed_ro:
+            if not os.path.isdir(os.path.join(base_root, ".git")):
+                return "(abhi git repo initialize nahi hai)"
+            r = subprocess.run(["git"] + parts, cwd=base_root, capture_output=True, text=True, errors="replace", timeout=30)
+            return _clip_text((r.stdout + r.stderr).strip() or "(no output)")
+
+        if sub in ("add", "stage", "commit"):
+            if read_only:
+                return f"ERROR: Read-only role/mode cannot run git '{sub}'. Switch to Coder/Agent mode."
+            if not os.path.isdir(os.path.join(base_root, ".git")):
+                return "ERROR: No git repository found in workspace root."
+            if sub == "stage":
+                parts[0] = "add"
+            st_r = subprocess.run(["git", "status", "--short"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=15)
+            df_r = subprocess.run(["git", "diff", "--stat", "--cached" if sub == "commit" else "HEAD"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=15)
+            preview = ((st_r.stdout or "").strip() + "\n" + (df_r.stdout or "").strip()).strip() or "(working tree clean)"
+            cmd_preview = "git " + " ".join(parts)
+            if getattr(hooks, "has_vscode_tools", False):
+                return str(hooks.vscode_tool_call("git_write", {
+                    "op": "stage" if parts[0] == "add" else "commit",
+                    "args": parts,
+                    "command": cmd_preview,
+                    "preview": preview[:3000],
+                }))
+            if not hooks.confirm("git", f"Approve {cmd_preview}?", details=preview[:2000], allow_all=False, force_manual=True, session=session):
+                return f"Cancelled: user declined '{cmd_preview}'."
+            r = subprocess.run(["git"] + parts, cwd=base_root, capture_output=True, text=True, errors="replace", timeout=30)
+            out = (r.stdout + r.stderr).strip() or f"exit code {r.returncode}"
+            return out if r.returncode == 0 else f"ERROR: {out}"
+
+        return f"ERROR: Unsupported git subcommand '{sub}'. Allowed read-only: {', '.join(sorted(allowed_ro))}; approval-gated: stage/add, commit (push is blocked)."
 
     if kind == "run":
         cmd = str(a.get("command") or "").strip()
         if not cmd:
             return "ERROR: 'run' requires 'command'."
+        blocked_pat = is_blocked_risky_command(cmd)
+        if blocked_pat:
+            hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
+            return f"ERROR: Blocked destructive terminal command by safety policy ({blocked_pat}): {cmd}"
         risk = is_risky_command(cmd)
         if risk:
-            hooks.emit("risk", {"command": cmd})
+            hooks.emit("risk", {"command": cmd, "blocked": False})
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("run", {"command": cmd, "risky": bool(risk)})
             if session is not None and not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya":
@@ -973,9 +1127,13 @@ def tool(a, session=None, hooks=None, read_only=False):
         cmd = str(a.get("command") or "").strip()
         if not cmd:
             return "ERROR: 'start_bg' ke liye 'command' chahiye"
+        blocked_pat = is_blocked_risky_command(cmd)
+        if blocked_pat:
+            hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
+            return f"ERROR: Blocked destructive background command by safety policy ({blocked_pat}): {cmd}"
         risk = is_risky_command(cmd)
         if risk:
-            hooks.emit("risk", {"command": cmd})
+            hooks.emit("risk", {"command": cmd, "blocked": False})
         if not hooks.confirm("start_bg", f"Background command chalaun: {cmd}", details=cmd, allow_all=False, force_manual=bool(risk), session=session):
             return "user ne mana kiya"
         bid, msg = start_bg_process(cmd, root=base_root)
@@ -1205,11 +1363,11 @@ def index_workspace_symbols(root=None, query=""):
 def load_project_context(root=None):
     base_root = root or ROOT
     notes = []
-    for name in ("AGENTS.md", "GEMINI.md", ".clinerules", ".ai_rules"):
+    for name in ("AGENTS.md", "GEMINI.md", ".clinerules", ".ai_rules", ".hellogemini/rules.md"):
         p = os.path.join(base_root, name)
         if os.path.isfile(p):
             try:
-                notes.append(f"[{name}]\n{read_raw(name, root=base_root)[:3000]}")
+                notes.append(f"[{name}]\n{read_raw(name, root=base_root)[:3500]}")
             except Exception:
                 pass
     file_list = list(iter_files(".", root=base_root))
@@ -1233,10 +1391,11 @@ def format_memory_banner(session):
     return "\n".join(parts)
 
 
-def compact_history(history, session=None, hooks=None, provider="auto"):
-    if len(history) <= 6:
+def compact_history(history, session=None, hooks=None, provider="auto", force=False):
+    keep_recent = (1 if len(history) == 2 else 2) if force else 6
+    if len(history) <= keep_recent:
         return history
-    older, recent = history[:-6], history[-6:]
+    older, recent = history[:-keep_recent], history[-keep_recent:]
     blob = "\n\n".join(older)[-60_000:]
     sys_c = "Summarize older agent conversation concisely for continuing coding work. Output plain bullet points: GOAL, FILES_CHECKED, FILES_EDITED, ROOT_CAUSE_OR_FINDINGS, PENDING_WORK."
     summary = providers.call_llm(blob, sys_c, provider=provider, tier="fast", response_mime=None, temperature=0.1, max_out=1200)
@@ -1244,7 +1403,7 @@ def compact_history(history, session=None, hooks=None, provider="auto"):
         edited = ", ".join(sorted(session["edited"])) if session and session["edited"] else "none"
         summary = f"Older {len(older)} turns compressed. Edited files: {edited}."
     if hooks:
-        hooks.emit("compact", {"message": f"{len(older)} purane turns compact kiye"})
+        hooks.emit("compact", {"message": f"{len(older)} purane turns compact kiye", "summary": summary.strip()[:350]})
     return [f"[COMPACTED MEMORY]\n{summary.strip()}"] + recent
 
 
@@ -1507,23 +1666,88 @@ followed by {{"action":"done","message":"Clear structured implementation plan in
 Available read-only actions: list, search, outline, read, git, plan, done."""
 
 
-def expand_at_mentions(task, root=None):
+def expand_at_mentions_detailed(task, root=None):
     base_root = root or ROOT
     refs = []
+    warnings = []
     seen = set()
+    used_chars = 0
     for m in re.finditer(r"@([A-Za-z0-9_./\\\-]+)", str(task or "")):
-        rel = m.group(1).replace("\\", "/").lstrip("./")
-        if rel in seen:
+        rel = m.group(1).replace("\\", "/").strip("/")
+        if rel.startswith("./"):
+            rel = rel[2:]
+        if not rel or rel in seen:
+            continue
+        if used_chars >= MENTION_TOTAL_MAX_CHARS:
+            warnings.append(f"@{rel} skipped (total @{MENTION_TOTAL_MAX_CHARS:,} char context limit reached)")
             continue
         try:
             full = safe(rel, root=base_root)
             if os.path.isfile(full):
                 seen.add(rel)
-                txt = read_raw(rel, root=base_root).replace("\r\n", "\n")
-                refs.append(f"[REFERENCED FILE: {rel}]\n{_clip_text(txt, 10000)}")
+                raw_txt = read_raw(rel, root=base_root).replace("\r\n", "\n")
+                orig_len = len(raw_txt)
+                budget = min(MENTION_FILE_MAX_CHARS, MENTION_TOTAL_MAX_CHARS - used_chars)
+                if orig_len > budget:
+                    clipped = _clip_text(raw_txt, max(800, budget))
+                    block = f"[REFERENCED FILE: {rel} — TRUNCATED: showed {len(clipped):,} of {orig_len:,} chars]\n{clipped}"
+                    warnings.append(f"@{rel} truncated ({len(clipped):,} / {orig_len:,} chars)")
+                else:
+                    block = f"[REFERENCED FILE: {rel}]\n{raw_txt}"
+                refs.append(block)
+                used_chars += len(block)
+            elif os.path.isdir(full):
+                seen.add(rel)
+                items = list(iter_files(rel, root=base_root))
+                listing = "\n".join(items[:120])
+                if len(items) > 120:
+                    listing += f"\n... (+{len(items) - 120} more files)"
+                    warnings.append(f"@{rel}/ listing truncated (120 / {len(items)} files)")
+                budget = min(MENTION_FILE_MAX_CHARS, MENTION_TOTAL_MAX_CHARS - used_chars)
+                if len(listing) > budget:
+                    listing = _clip_text(listing, max(800, budget))
+                    warnings.append(f"@{rel}/ truncated to {budget:,} chars")
+                block = f"[REFERENCED FOLDER: {rel}/ ({len(items)} files)]\n{listing}"
+                refs.append(block)
+                used_chars += len(block)
         except Exception:
             pass
-    return "\n\n".join(refs)
+    return "\n\n".join(refs), warnings
+
+
+def expand_at_mentions(task, root=None):
+    txt, _ = expand_at_mentions_detailed(task, root=root)
+    return txt
+
+
+def format_active_context(active_ctx):
+    if not isinstance(active_ctx, dict):
+        return "", []
+    rel = str(active_ctx.get("relPath") or "").strip()
+    if not rel:
+        return "", []
+    lang = str(active_ctx.get("languageId") or "").strip()
+    cur_line = int(active_ctx.get("cursorLine") or 1)
+    total_lines = int(active_ctx.get("lineCount") or 0)
+    sel_s = int(active_ctx.get("selectionStartLine") or cur_line)
+    sel_e = int(active_ctx.get("selectionEndLine") or cur_line)
+    sel_txt = str(active_ctx.get("selectedText") or "").replace("\r\n", "\n")
+    snippet = str(active_ctx.get("fileSnippet") or "").replace("\r\n", "\n")
+    warnings = []
+    if active_ctx.get("truncated"):
+        warnings.append(f"Active editor context for {rel} was truncated at {ACTIVE_CONTEXT_MAX_CHARS:,} chars")
+    body_lbl = f"SELECTED LINES {sel_s}-{sel_e}" if sel_txt.strip() else "ACTIVE FILE EXCERPT"
+    content = sel_txt if sel_txt.strip() else snippet
+    if len(content) > ACTIVE_CONTEXT_MAX_CHARS:
+        orig_len = len(content)
+        content = _clip_text(content, ACTIVE_CONTEXT_MAX_CHARS)
+        warnings.append(f"Active editor {rel} truncated ({len(content):,} / {orig_len:,} chars)")
+    if not content:
+        return f"[ACTIVE EDITOR: {rel} ({lang}, cursor line {cur_line}/{total_lines})]", warnings
+    return (
+        f"[ACTIVE EDITOR: {rel} ({lang}, cursor L{cur_line}/{total_lines}) — {body_lbl}]\n{content}",
+        warnings,
+    )
 
 
 def inline_edit(path, instruction, selected_text="", start_line=None, end_line=None, cursor_line=None, file_content=None, apply_change=False, root=None, state=None, hooks=None):
@@ -1614,7 +1838,11 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     if mode == "agent" and not effective_ro and not getattr(hooks, "has_vscode_tools", False):
         checkpoint(task, root=base_root, hooks=hooks)
     t0 = time.time()
-    at_context = expand_at_mentions(task, root=base_root)
+    at_context, at_warns = expand_at_mentions_detailed(task, root=base_root)
+    active_ctx_txt, act_warns = format_active_context(state.get("active_context"))
+    ctx_warns = at_warns + act_warns
+    if ctx_warns:
+        hooks.emit("info", {"message": "Context truncated: " + "; ".join(ctx_warns)})
     temp = float(state.get("temperature", 0.2))
     max_out = int(state.get("max_out") or 8192)
     chunk_cb = (lambda ch: hooks.emit("token_chunk", {"text": ch})) if (mode == "ask" and getattr(hooks, "stream_tokens", False)) else None
@@ -1622,7 +1850,13 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     if mode == "ask":
         history.append(f"USER: {task}")
         recent = [h if i >= len(history) - 8 or h.startswith(("USER:", "[COMPACTED")) else h[:500] for i, h in enumerate(history)]
-        ask_prompt = f"PROJECT CONTEXT:\n{proj_ctx}\n" + (f"\n{at_context}\n" if at_context else "") + "\nCONVERSATION:\n" + "\n\n".join(recent)[-120_000:]
+        parts = [f"PROJECT CONTEXT:\n{proj_ctx}"]
+        if active_ctx_txt:
+            parts.append(active_ctx_txt)
+        if at_context:
+            parts.append(at_context)
+        parts.append("CONVERSATION:\n" + "\n\n".join(recent))
+        ask_prompt = "\n\n".join(parts)[-120_000:]
         use_prov = state.get("provider", "auto")
         use_tier = "smart" if state.get("force_smart") else "fast"
         ask_sys = ASK_SYSTEM if role_id == "coder" else f"{ASK_SYSTEM}\nActive Specialist Role ({role_spec['name']}): {role_spec['instruction']}"
@@ -1668,6 +1902,8 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     audit = [{"ts": time.time(), "event": "task_start", "task": task}]
     history.append(f"USER: {task}")
     last_ro_sig, seen_ro_sigs, last_err_sig, fail_streak = None, set(), None, 0
+    action_counts = {}
+    max_steps = int(state.get("max_steps") or MAX_STEPS)
     max_steps = int(state.get("max_steps") or MAX_STEPS)
     result_summary = {"status": "max_steps", "message": "", "edited": [], "secs": 0.0}
 
@@ -1685,10 +1921,19 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         if fail_streak >= 2 and not state.get("force_smart"):
             hooks.emit("escalate", {"message": "Complex/failing step detect -> smart model tier par auto-escalate"})
 
+        if fail_streak >= 4:
+            err_loop = "Stopped cleanly after 4 consecutive tool errors to prevent an infinite retry loop."
+            hooks.emit("error", {"message": err_loop})
+            result_summary["status"] = "loop_abort"
+            result_summary["message"] = err_loop
+            break
+
         mem = format_memory_banner(session)
         recent = [h if i >= len(history) - 8 or h.startswith(("USER:", "[COMPACTED")) else h[:400]
                   for i, h in enumerate(history)]
         full_prompt = f"PROJECT CONTEXT:\n{proj_ctx}\n"
+        if active_ctx_txt:
+            full_prompt += f"\n{active_ctx_txt}\n"
         if at_context:
             full_prompt += f"\n{at_context}\n"
         if mem:
@@ -1733,7 +1978,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         batch_outputs, done_hit, step_err = [], None, False
 
         # Level 6: Run pure read-only batches concurrently in parallel!
-        all_ro = len(batch) > 1 and all(isinstance(a, dict) and a.get("action") in READ_ONLY_ACTIONS for a in batch)
+        all_ro = len(batch) > 1 and all(_is_read_only_action(a) for a in batch)
         if all_ro:
             for b_idx, act in enumerate(batch):
                 kind = act.get("action")
@@ -1803,7 +2048,8 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                 batch_outputs.append(bad_msg)
                 break
 
-            sig = (kind, str(act.get("path") or act.get("text") or ""), act.get("start"), act.get("end"))
+            is_ro_act = _is_read_only_action(act)
+            sig = _action_sig(act)
             act_key = json.dumps(act, sort_keys=True, ensure_ascii=False)
             already_read_full = (
                 small_local
@@ -1812,7 +2058,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                 and raw_p.strip("./\\") in session.get("read_files", set())
                 and not session.get("edited")
             )
-            if len(batch) == 1 and kind in READ_ONLY_ACTIONS and (sig == last_ro_sig or sig in seen_ro_sigs or already_read_full):
+            if len(batch) == 1 and is_ro_act and (sig == last_ro_sig or sig in seen_ro_sigs or already_read_full):
                 step_err = True
                 batch_outputs.append("RESULT: Already read/inspected this unchanged target. Use the result above and call the next action (edit/write/diagnostics/done).")
                 break
@@ -1827,22 +2073,32 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
                 batch_outputs.append(dup_msg)
                 break
 
+            if kind != "edit":
+                loop_key = (kind, str(target_lbl or "")[:120])
+                action_counts[loop_key] = action_counts.get(loop_key, 0) + 1
+                if action_counts[loop_key] > 3:
+                    step_err = True
+                    loop_msg = f"ERROR: Infinite-loop guard: '{kind}' on '{target_lbl}' exceeded 3 identical attempts. Choose a different approach or reply 'done'."
+                    hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": loop_msg})
+                    batch_outputs.append(loop_msg)
+                    break
+
             try:
                 res = str(tool(act, session=session, hooks=hooks, read_only=effective_ro))
             except Exception as e:
                 res = f"ERROR: {e}"
 
             hooks.emit("tool_result", {"step": step, "action": kind, "target": target_lbl, "result": res[:4000]})
-            last_ro_sig = sig if (len(batch) == 1 and kind in READ_ONLY_ACTIONS) else None
+            last_ro_sig = sig if (len(batch) == 1 and is_ro_act) else None
 
             bad = res.startswith("ERROR:") or "syntax toot gaya" in res
             if kind == "run" and res.startswith("exit code ") and not res.startswith("exit code 0\n"):
                 bad = True
             last_err_sig = act_key if bad else None
             hist_res = res
-            if not bad and kind in ("edit", "write") and not res.startswith("Cancelled:") and res != "user ne mana kiya":
+            if not bad and not is_ro_act and not res.startswith("Cancelled:") and res != "user ne mana kiya":
                 seen_ro_sigs.clear()
-            elif not bad and kind in READ_ONLY_ACTIONS:
+            elif not bad and is_ro_act:
                 seen_ro_sigs.add(sig)
             if not bad and small_local and kind in ("edit", "write") and not res.startswith("Cancelled:") and res != "user ne mana kiya":
                 hist_res += "\n[Edit applied cleanly. If no more edits remain, reply {\"action\":\"done\",\"message\":\"Completed edit.\"}]"
@@ -1853,7 +2109,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
 
             if bad or res == "user ne mana kiya" or res.startswith("Cancelled:"):
                 step_err = True
-                if kind not in READ_ONLY_ACTIONS:
+                if not is_ro_act:
                     break
 
         if done_hit is not None:

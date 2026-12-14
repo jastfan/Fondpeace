@@ -51,10 +51,19 @@ class WebHooks(agent.AgentHooks):
             return entry["error"] or "ERROR: VS Code tool failed without details."
 
     def emit(self, event, data=None):
+        d = data or {}
         if event == "task_finished":
             with self.rt.lock:
                 self.rt.running = False
-        self.rt.broadcast(event, data or {})
+        elif event == "usage":
+            with self.rt.lock:
+                self.rt.token_usage["prompt"] += int(d.get("prompt") or 0)
+                self.rt.token_usage["output"] += int(d.get("output") or 0)
+                self.rt.token_usage["cached"] += int(d.get("cached") or 0)
+                self.rt.token_usage["thoughts"] += int(d.get("thoughts") or 0)
+                self.rt.token_usage["total"] = self.rt.token_usage["prompt"] + self.rt.token_usage["output"] + self.rt.token_usage["thoughts"]
+                d = {**d, "session_totals": dict(self.rt.token_usage)}
+        self.rt.broadcast(event, d)
 
     def confirm(self, kind, title, details="", allow_all=True, force_manual=False, session=None):
         if not force_manual and session and session.get("auto_writes") and allow_all:
@@ -121,8 +130,10 @@ class WebRuntime:
             "max_steps": agent.MAX_STEPS,
             "provider": "auto",
             "pin_model": None,
+            "active_context": None,
             "last_session": None,
         }
+        self.token_usage = {"prompt": 0, "output": 0, "cached": 0, "thoughts": 0, "total": 0}
         self.subscribers = []
         self.events = []
         self.seq = 0
@@ -239,6 +250,7 @@ class WebRuntime:
             if "pin_model" in opts:
                 pm = str(opts["pin_model"] or "").strip()
                 self.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
+            self.state["active_context"] = opts.get("active_context") if isinstance(opts.get("active_context"), dict) else None
 
         self.broadcast("task_started", {"task": task_text, "root": self.root})
         images = opts.get("images") if isinstance(opts.get("images"), list) else None
@@ -327,6 +339,7 @@ class WebRuntime:
             "providers": providers.list_providers_status(),
             "roles": agent.list_agent_roles(),
             "usage": g.usage_summary(),
+            "token_usage": dict(self.token_usage),
             "settings": st_copy,
             "history_turns": hist_len,
             "pending_approvals": pending_list,
@@ -645,9 +658,18 @@ def make_handler(rt):
                     if rt.running:
                         self._send_json(409, {"error": "task running — wait before compacting"})
                         return
-                rt.history[:] = agent.compact_history(rt.history, hooks=rt.hooks)
+                before_n = len(rt.history)
+                if before_n < 2:
+                    self._send_json(200, {"ok": True, "compacted": False, "history_turns": before_n, "message": "Nothing to compact yet (need at least 2 turns)."})
+                    return
+                rt.history[:] = agent.compact_history(rt.history, hooks=rt.hooks, provider=rt.state.get("provider", "auto"), force=True)
                 rt.proj_ctx = agent.load_project_context(rt.root)
-                self._send_json(200, {"ok": True, "history_turns": len(rt.history)})
+                self._send_json(200, {
+                    "ok": True,
+                    "compacted": len(rt.history) < before_n,
+                    "before_turns": before_n,
+                    "history_turns": len(rt.history),
+                })
                 return
 
             if path == "/api/chat/new":
@@ -656,7 +678,8 @@ def make_handler(rt):
                         self._send_json(409, {"error": "task running — stop first"})
                         return
                     rt.history.clear()
-                self._send_json(200, {"ok": True})
+                    rt.token_usage = {"prompt": 0, "output": 0, "cached": 0, "thoughts": 0, "total": 0}
+                self._send_json(200, {"ok": True, "token_usage": dict(rt.token_usage)})
                 return
 
             if path == "/api/history/restore":

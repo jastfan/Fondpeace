@@ -13,6 +13,14 @@ export interface AgentRoleInfo {
   summary: string;
 }
 
+export interface TokenUsageSummary {
+  prompt: number;
+  output: number;
+  cached: number;
+  thoughts: number;
+  total: number;
+}
+
 export interface SidecarHealth {
   ok: boolean;
   pid?: number;
@@ -24,6 +32,7 @@ export interface SidecarHealth {
   roles?: AgentRoleInfo[];
   settings?: Record<string, unknown>;
   usage?: Record<string, unknown>;
+  token_usage?: TokenUsageSummary;
 }
 
 export interface ProviderStatus {

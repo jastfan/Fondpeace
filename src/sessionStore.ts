@@ -3,9 +3,30 @@ import * as vscode from "vscode";
 import { ApprovalCardPayload } from "./vscodeTools";
 
 export type AgentMode = "agent" | "plan" | "ask";
-export type AgentRole = "coder" | "debugger" | "tester" | "reviewer" | "researcher" | "planner";
+export type AgentRole =
+  | "coder"
+  | "architect"
+  | "debugger"
+  | "refactorer"
+  | "tester"
+  | "reviewer"
+  | "security"
+  | "researcher"
+  | "planner"
+  | "improver";
 
-const VALID_ROLES: ReadonlySet<string> = new Set(["coder", "debugger", "tester", "reviewer", "researcher", "planner"]);
+const VALID_ROLES: ReadonlySet<string> = new Set([
+  "coder",
+  "architect",
+  "debugger",
+  "refactorer",
+  "tester",
+  "reviewer",
+  "security",
+  "researcher",
+  "planner",
+  "improver",
+]);
 export function normalizeRole(raw?: string): AgentRole {
   const r = String(raw || "coder").trim().toLowerCase();
   return VALID_ROLES.has(r) ? (r as AgentRole) : "coder";

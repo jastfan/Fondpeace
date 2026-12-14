@@ -10,6 +10,7 @@ export interface ProposeDiffOptions {
   newContent: string;
   isNew: boolean;
   title?: string;
+  onBeforeApply?: () => Promise<void> | void;
   onSettled?: (decision: "applied" | "rejected", error?: string) => void;
 }
 
@@ -24,6 +25,7 @@ interface PendingDiffEntry {
   title: string;
   settled: boolean;
   resolve: (decision: "applied" | "rejected") => void;
+  onBeforeApply?: () => Promise<void> | void;
   onSettled?: (decision: "applied" | "rejected", error?: string) => void;
 }
 
@@ -85,6 +87,7 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
         title,
         settled: false,
         resolve,
+        onBeforeApply: opts.onBeforeApply,
         onSettled: opts.onSettled,
       };
       this.pendingById.set(opts.id, entry);
@@ -133,6 +136,7 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
         edit.replace(entry.targetUri, fullRange, textToApply);
       }
 
+      await entry.onBeforeApply?.();
       const okEdit = await vscode.workspace.applyEdit(edit);
       if (!okEdit) {
         const msg = `WorkspaceEdit returned false for ${entry.relPath}`;

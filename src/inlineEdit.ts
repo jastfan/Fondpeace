@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { CheckpointManager } from "./checkpointStore";
 import { DiffManager } from "./diffManager";
 import { SidecarClient } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
@@ -23,7 +24,8 @@ export async function runInlineEdit(
   sidecar: SidecarClient,
   diffManager: DiffManager,
   toolHost: VscodeToolHost,
-  getProviderModel: () => InlineEditProviderInfo
+  getProviderModel: () => InlineEditProviderInfo,
+  checkpoints?: CheckpointManager
 ): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
@@ -138,7 +140,12 @@ export async function runInlineEdit(
     newContent,
     isNew: false,
     title: `Ctrl+K Diff: ${relPath} (Apply / Reject)`,
+    onBeforeApply: () => {
+      checkpoints?.beginTask(`Ctrl+K ${relPath}`);
+      checkpoints?.recordBeforeWrite(relPath, true, oldContent, `Ctrl+K ${relPath}`);
+    },
     onSettled: (dec, error) => {
+      checkpoints?.endTask();
       toolHost.updateCard({
         id: diffId,
         kind: "inline_edit",

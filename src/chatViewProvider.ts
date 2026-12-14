@@ -1,11 +1,24 @@
 import * as crypto from "node:crypto";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { getChatWebviewHtml } from "./chatWebviewHtml";
+import { CheckpointManager } from "./checkpointStore";
 import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
 import { AgentMode, AgentRole, normalizeRole, SessionStore } from "./sessionStore";
 import { SidecarClient, SidecarHealth } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
+
+interface ActiveEditorSummary {
+  relPath: string;
+  languageId: string;
+  cursorLine: number;
+  lineCount: number;
+  selectionStartLine: number;
+  selectionEndLine: number;
+  hasSelection: boolean;
+  excluded?: boolean;
+}
 
 export class ChatViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewId = "hellogemini.chatView";
@@ -15,13 +28,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private selectedMode: AgentMode;
   private selectedRole: AgentRole;
   private readonly store: SessionStore;
+  private activeTaskRunning = false;
+  private selDebounce?: NodeJS.Timeout;
 
   constructor(
     context: vscode.ExtensionContext,
     private readonly secretManager: SecretManager,
     private readonly sidecar: SidecarClient,
     private readonly toolHost: VscodeToolHost,
-    private readonly diffManager: DiffManager
+    private readonly diffManager: DiffManager,
+    private readonly checkpoints: CheckpointManager
   ) {
     const cfg = vscode.workspace.getConfiguration("hellogemini");
     this.selectedProvider = cfg.get<string>("defaultProvider", "lmstudio") || "lmstudio";
@@ -50,12 +66,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         return;
       }
 
+      if (evt.type === "task_started") {
+        this.activeTaskRunning = true;
+        const lbl = String(evt.data?.task || "Agent task").replace(/\s+/g, " ").trim().slice(0, 60);
+        this.checkpoints.beginTask(lbl || "Agent task");
+      } else if (evt.type === "done" || evt.type === "error" || evt.type === "task_finished") {
+        this.activeTaskRunning = false;
+        this.checkpoints.endTask();
+      }
+
       this.recordSseEvent(evt.type, evt.data || {});
       this.post({ type: "sse", event: evt });
     });
 
     this.sidecar.onStatusChanged((st) => {
       if (st.status === "offline" || st.status === "error") {
+        this.activeTaskRunning = false;
+        this.checkpoints.endTask();
         this.toolHost.cancelAllPending();
       } else if (st.status === "ready") {
         void this.syncSidecarHistory();
@@ -69,6 +96,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       }
       this.post(payload);
     });
+
+    context.subscriptions.push(
+      this.checkpoints.onDidChange((summary) => {
+        this.post({ type: "checkpointsUpdated", summary });
+      }),
+      vscode.window.onDidChangeActiveTextEditor(() => this.pushActiveEditor()),
+      vscode.window.onDidChangeTextEditorSelection(() => {
+        if (this.selDebounce) clearTimeout(this.selDebounce);
+        this.selDebounce = setTimeout(() => this.pushActiveEditor(), 180);
+      })
+    );
   }
 
   private recordSseEvent(type: string, data: Record<string, unknown>): void {
@@ -95,7 +133,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   }
 
   private async syncSidecarHistory(): Promise<void> {
-    if (!this.sidecar.getPort()) return;
+    if (!this.sidecar.getPort() || this.activeTaskRunning) return;
     try {
       const active = this.store.getActiveSession();
       await this.sidecar.request("POST", "/api/history/restore", {
@@ -154,9 +192,219 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
+  private isSensitiveFile(relPath: string): boolean {
+    const base = path.basename(relPath).toLowerCase();
+    return (
+      base === ".env" ||
+      base.startsWith(".env.") ||
+      base.endsWith(".pem") ||
+      base.endsWith(".key") ||
+      base.startsWith("id_rsa") ||
+      base.includes("secret")
+    );
+  }
+
+  private getActiveEditorPayload(includeBody: boolean): {
+    summary: ActiveEditorSummary | null;
+    context: Record<string, unknown> | null;
+  } {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return { summary: null, context: null };
+    const doc = editor.document;
+    if (doc.uri.scheme !== "file" && doc.uri.scheme !== "untitled") {
+      return { summary: null, context: null };
+    }
+    const root = this.toolHost.getWorkspaceRoot();
+    let relPath = doc.uri.scheme === "untitled" ? doc.fileName : path.relative(root, doc.uri.fsPath).replace(/\\/g, "/");
+    if (!relPath || relPath.startsWith("..")) {
+      relPath = path.basename(doc.uri.fsPath || doc.fileName || "active-file");
+    }
+    const sel = editor.selection;
+    const cursorLine = sel.active.line + 1;
+    const selStart = sel.start.line + 1;
+    const selEnd = sel.end.line + 1;
+    const hasSelection = !sel.isEmpty;
+    const excluded = this.isSensitiveFile(relPath);
+    const summary: ActiveEditorSummary = {
+      relPath,
+      languageId: doc.languageId,
+      cursorLine,
+      lineCount: doc.lineCount,
+      selectionStartLine: selStart,
+      selectionEndLine: selEnd,
+      hasSelection,
+      excluded,
+    };
+    if (!includeBody || excluded) {
+      return { summary, context: null };
+    }
+    let selectedText = "";
+    let fileSnippet = "";
+    let truncated = false;
+    if (hasSelection) {
+      const rawSel = doc.getText(sel);
+      if (rawSel.length > 10000) {
+        selectedText = rawSel.slice(0, 10000);
+        truncated = true;
+      } else {
+        selectedText = rawSel;
+      }
+    } else if (doc.lineCount > 0) {
+      const startIdx = Math.max(0, sel.active.line - 40);
+      const endIdx = Math.min(doc.lineCount - 1, sel.active.line + 40);
+      const endChar = doc.lineAt(endIdx).text.length;
+      const slice = doc.getText(new vscode.Range(startIdx, 0, endIdx, endChar));
+      if (slice.length > 8000) {
+        fileSnippet = slice.slice(0, 8000);
+        truncated = true;
+      } else {
+        fileSnippet = slice;
+        if (startIdx > 0 || endIdx < doc.lineCount - 1) {
+          truncated = true;
+        }
+      }
+    }
+    return {
+      summary,
+      context: {
+        relPath,
+        languageId: doc.languageId,
+        cursorLine,
+        lineCount: doc.lineCount,
+        selectionStartLine: selStart,
+        selectionEndLine: selEnd,
+        selectedText,
+        fileSnippet,
+        truncated,
+      },
+    };
+  }
+
+  private pushActiveEditor(): void {
+    const { summary } = this.getActiveEditorPayload(false);
+    this.post({ type: "activeEditorUpdate", activeEditor: summary });
+  }
+
+  private async getMentionCandidates(queryRaw: string): Promise<Array<{ path: string; kind: "file" | "folder" }>> {
+    const q = queryRaw.trim().toLowerCase().replace(/\\/g, "/");
+    const exclude = "**/{node_modules,.git,.venv,__pycache__,dist,out,build,.pytest_cache,.mypy_cache,.agent_logs}/**";
+    const uris = await vscode.workspace.findFiles("**/*", exclude, 450);
+    const root = this.toolHost.getWorkspaceRoot();
+    const files: string[] = [];
+    const folderSet = new Set<string>();
+    for (const u of uris) {
+      let rel = path.relative(root, u.fsPath).replace(/\\/g, "/");
+      if (!rel || rel.startsWith("..")) continue;
+      files.push(rel);
+      const parts = rel.split("/");
+      let acc = "";
+      for (let i = 0; i < parts.length - 1; i++) {
+        acc += parts[i] + "/";
+        folderSet.add(acc);
+      }
+    }
+    const items: Array<{ path: string; kind: "file" | "folder"; score: number }> = [];
+    const scoreOf = (p: string, isFolder: boolean): number => {
+      const lp = p.toLowerCase();
+      if (!q) return (isFolder ? 0 : 10) + p.split("/").length * 2;
+      if (lp === q || lp === q + "/") return 0;
+      if (lp.startsWith(q)) return 10 + p.length;
+      const base = path.basename(lp.replace(/\/$/, ""));
+      if (base.startsWith(q)) return 25 + p.length;
+      const idx = lp.indexOf(q);
+      if (idx >= 0) return 50 + idx + p.length;
+      return -1;
+    };
+    for (const f of folderSet) {
+      const s = scoreOf(f, true);
+      if (s >= 0) items.push({ path: f, kind: "folder", score: s });
+    }
+    for (const f of files) {
+      const s = scoreOf(f, false);
+      if (s >= 0) items.push({ path: f, kind: "file", score: s });
+    }
+    items.sort((a, b) => a.score - b.score || a.path.localeCompare(b.path));
+    return items.slice(0, 18).map(({ path: p, kind }) => ({ path: p, kind }));
+  }
+
+  async undoLastAgentChange(): Promise<void> {
+    if (this.activeTaskRunning) {
+      this.post({ type: "chatError", message: "Stop active task before undoing edits." });
+      return;
+    }
+    const res = await this.checkpoints.undoLast();
+    this.post({
+      type: "infoNotice",
+      message: res.message,
+      checkpoints: this.checkpoints.getSummary(),
+    });
+    if (res.ok) {
+      void vscode.window.showInformationMessage(res.message);
+    } else {
+      void vscode.window.showWarningMessage(res.message);
+    }
+  }
+
+  async compactContext(): Promise<void> {
+    if (this.activeTaskRunning) {
+      this.post({ type: "chatError", message: "Wait for active task to finish before compacting." });
+      return;
+    }
+    try {
+      const res = await this.sidecar.request<{
+        ok: boolean;
+        compacted?: boolean;
+        before_turns?: number;
+        history_turns?: number;
+        message?: string;
+      }>("POST", "/api/compact", {}, 120000);
+      this.post({
+        type: "compactResult",
+        compacted: Boolean(res.compacted),
+        silentIfCompacted: true,
+        message: res.message || (res.compacted
+          ? `Compacted context: ${res.before_turns ?? "?"} -> ${res.history_turns ?? "?"} turns.`
+          : `Context already compact (${res.history_turns ?? 0} turns).`),
+      });
+    } catch (err) {
+      this.post({
+        type: "compactResult",
+        compacted: false,
+        error: true,
+        message: `Compact failed: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  async refreshProvidersOnly(): Promise<void> {
+    try {
+      const health = await this.sidecar.request<SidecarHealth>("GET", "/api/health");
+      const keyStatus = await this.secretManager.getKeyStatusForUi();
+      const endpoints = this.secretManager.getEndpointEnv();
+      this.post({
+        type: "status",
+        status: "ready",
+        port: this.sidecar.getPort(),
+        pid: health.pid ?? this.sidecar.getPid(),
+      });
+      this.post({
+        type: "providersUpdatedPatch",
+        providers: health.providers || [],
+        roles: health.roles || [],
+        keyStatus,
+        endpoints,
+        tokenUsage: health.token_usage || null,
+        checkpoints: this.checkpoints.getSummary(),
+      });
+    } catch (err) {
+      this.sidecar.output.appendLine(`[chat] refreshProvidersOnly failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   async refreshHydration(): Promise<void> {
     const active = this.store.getActiveSession();
     const sessions = this.store.listSummaries();
+    const { summary: activeEditor } = this.getActiveEditorPayload(false);
     try {
       const health = await this.sidecar.request<SidecarHealth>("GET", "/api/health");
       const keyStatus = await this.secretManager.getKeyStatusForUi();
@@ -174,6 +422,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         roles: health.roles || [],
         keyStatus,
         endpoints,
+        tokenUsage: health.token_usage || null,
+        checkpoints: this.checkpoints.getSummary(),
+        activeEditor,
         mode: this.selectedMode,
         role: this.selectedRole,
         provider: this.selectedProvider,
@@ -193,6 +444,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         roles: [],
         keyStatus: await this.secretManager.getKeyStatusForUi(),
         endpoints: this.secretManager.getEndpointEnv(),
+        tokenUsage: null,
+        checkpoints: this.checkpoints.getSummary(),
+        activeEditor,
         mode: this.selectedMode,
         role: this.selectedRole,
         provider: this.selectedProvider,
@@ -217,6 +471,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const modeRaw = String(msg.mode || this.selectedMode || "agent").trim().toLowerCase();
       const mode: AgentMode = modeRaw === "plan" || modeRaw === "ask" ? modeRaw : "agent";
       const role = normalizeRole(String(msg.role || this.selectedRole || "coder"));
+      const activeContextEnabled = msg.activeContextEnabled !== false;
       if (!text) return;
 
       this.selectedProvider = provider;
@@ -226,6 +481,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.store.recordUserPrompt(text, mode, provider, model, role);
       this.post({ type: "sessionsUpdated", sessions: this.store.listSummaries() });
 
+      const activePayload = activeContextEnabled ? this.getActiveEditorPayload(true).context : null;
+      this.activeTaskRunning = true;
       try {
         await this.sidecar.request("POST", "/api/task", {
           task: text,
@@ -234,8 +491,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           provider,
           pin_model: model,
           auto_writes: false,
+          active_context: activePayload,
         });
       } catch (err) {
+        this.activeTaskRunning = false;
+        this.checkpoints.endTask();
         const errMsg = err instanceof Error ? err.message : String(err);
         this.store.recordError(errMsg);
         this.post({
@@ -243,6 +503,23 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           message: errMsg,
         });
       }
+      return;
+    }
+
+    if (t === "requestMentions") {
+      const query = String(msg.query || "");
+      const items = await this.getMentionCandidates(query);
+      this.post({ type: "mentionsResult", query, items });
+      return;
+    }
+
+    if (t === "undoLastChange") {
+      await this.undoLastAgentChange();
+      return;
+    }
+
+    if (t === "compactChat") {
+      await this.compactContext();
       return;
     }
 
@@ -312,15 +589,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "syncProviders") {
+      const provider = typeof msg.provider === "string" ? msg.provider : undefined;
+      this.post({ type: "providerSyncState", syncing: true, provider: provider || "all" });
       try {
-        const provider = typeof msg.provider === "string" ? msg.provider : undefined;
         await this.sidecar.request("POST", "/api/providers/sync", provider ? { provider } : {}, 15000);
-        await this.refreshHydration();
+        await this.refreshProvidersOnly();
       } catch (err) {
         this.post({
           type: "chatError",
           message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
         });
+      } finally {
+        this.post({ type: "providerSyncState", syncing: false, provider: provider || "all" });
       }
       return;
     }
@@ -356,14 +636,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedModel = "auto";
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
       await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
+      const needsSync = provider === "lmstudio" || provider === "ollama" || provider === "openrouter" || provider === "custom";
+      if (needsSync && !this.activeTaskRunning) {
+        this.post({ type: "providerSyncState", syncing: true, provider });
+      }
       try {
         await this.sidecar.request("POST", "/api/settings", { provider });
-        if (provider === "lmstudio" || provider === "ollama" || provider === "openrouter" || provider === "custom") {
+        if (needsSync && !this.activeTaskRunning) {
           await this.sidecar.request("POST", "/api/providers/sync", { provider }, 4000);
-          await this.refreshHydration();
+          await this.refreshProvidersOnly();
         }
       } catch {
         // Ignore if offline
+      } finally {
+        if (needsSync) {
+          this.post({ type: "providerSyncState", syncing: false, provider });
+        }
       }
       return;
     }
@@ -380,7 +668,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       if (!envVar || !val) return;
       await this.secretManager.setKey(envVar, val);
       await this.sidecar.pushRuntimeEnv();
-      await this.refreshHydration();
+      await this.refreshProvidersOnly();
       return;
     }
 
@@ -389,7 +677,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       if (!envVar) return;
       await this.secretManager.deleteKey(envVar);
       await this.sidecar.pushRuntimeEnv();
-      await this.refreshHydration();
+      await this.refreshProvidersOnly();
       return;
     }
 
@@ -401,7 +689,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       await cfg.update("customBaseUrl", String(msg.customBaseUrl || ""), vscode.ConfigurationTarget.Global);
       await cfg.update("customModel", String(msg.customModel || ""), vscode.ConfigurationTarget.Global);
       await this.sidecar.pushRuntimeEnv();
-      await this.refreshHydration();
+      await this.refreshProvidersOnly();
     }
   }
 

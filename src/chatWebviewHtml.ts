@@ -428,12 +428,108 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   @keyframes blink { 50% { opacity: 0; } }
   .composer {
+    position: relative;
     border-top: 1px solid var(--border);
     padding: 8px 10px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     background: var(--bg);
+  }
+  .at-popup {
+    display: none;
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(100% - 4px);
+    max-height: 190px;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.45);
+    z-index: 30;
+    padding: 3px;
+  }
+  .at-popup.open { display: block; }
+  .at-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+  }
+  .at-item:hover, .at-item.active {
+    background: rgba(96, 165, 250, 0.22);
+    color: #ffffff;
+  }
+  .at-kind {
+    font-size: 9px;
+    text-transform: uppercase;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .context-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 10px;
+  }
+  .ctx-left, .ctx-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ctx-chip {
+    background: rgba(96, 165, 250, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.4);
+    color: #bfdbfe;
+    border-radius: 10px;
+    padding: 2px 7px;
+    font-size: 10px;
+    max-width: 175px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ctx-chip.off {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .token-chip {
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 10px;
+    padding: 2px 6px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  .ctx-btn {
+    padding: 2px 6px;
+    font-size: 10px;
+    border-radius: 4px;
+  }
+  .info-banner {
+    background: rgba(96, 165, 250, 0.1);
+    border: 1px solid rgba(96, 165, 250, 0.32);
+    color: #dbeafe;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
   textarea {
     width: 100%;
@@ -496,13 +592,17 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button class="mode-btn" data-mode="plan" title="Read-only inspection + Plan">Plan</button>
         <button class="mode-btn" data-mode="ask" title="Direct streaming Q&A">Ask</button>
       </div>
-      <select id="role-select" title="Specialist Agent Role" style="max-width:118px;font-size:11px;padding:3px 5px;flex:0 0 auto;">
+      <select id="role-select" title="Specialist Agent Role" style="max-width:132px;font-size:11px;padding:3px 5px;flex:0 0 auto;">
         <option value="coder">Coder</option>
+        <option value="architect">Architect (RO)</option>
         <option value="debugger">Debugger</option>
+        <option value="refactorer">Refactorer</option>
         <option value="tester">Tester</option>
         <option value="reviewer">Reviewer (RO)</option>
+        <option value="security">Security (RO)</option>
         <option value="researcher">Researcher (RO)</option>
         <option value="planner">Planner (RO)</option>
+        <option value="improver">Self-Improver</option>
       </select>
     </div>
     <div class="select-row">
@@ -521,7 +621,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       </select>
     </div>
     <div class="row" id="custom-model-row" style="display:none;">
-      <input id="custom-model-input" type="text" style="flex:1;" placeholder="Optional custom model ID override (e.g. qwen2.5-coder)" />
+      <input id="custom-model-input" type="text" style="flex:1;" placeholder="Model override (e.g. qwen2.5-coder)" />
     </div>
   </div>
 
@@ -559,15 +659,26 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent (Phase C)</strong><br />
-      Modes: <code>Agent</code> (VS Code tools + <code>vscode.diff</code>), <code>Plan</code> (read-only), <code>Ask</code> (chat).<br /><br />
-      Shortcut: press <code>Ctrl+K</code> in any editor for inline diff edit. Sessions auto-save per workspace (<code>Hist</code>).
+      <strong>HelloGemini Agent v0.5.0</strong><br />
+      Modes: <code>Agent</code> (VS Code diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A).<br /><br />
+      Type <code>@</code> to attach files/folders, toggle <code>@ Active</code> chip for editor selection, use <code>Undo</code> checkpoints &amp; <code>Compact</code> memory, or switch among 10 roles incl. <code>Self-Improver</code>.
     </div>
   </div>
 
   <div class="composer">
+    <div class="at-popup" id="at-popup"></div>
     <div class="tool-warn" id="tool-warning"></div>
-    <textarea id="prompt-input" placeholder="Ask or give a coding task (Enter = send, Shift+Enter = newline)"></textarea>
+    <div class="context-bar">
+      <div class="ctx-left">
+        <button class="ctx-chip" id="active-ctx-chip" type="button" title="Toggle active file/selection auto-context">@ Active: none</button>
+        <span class="token-chip" id="token-chip" title="Cumulative session tokens">Tok: 0</span>
+      </div>
+      <div class="ctx-right">
+        <button class="ctx-btn" id="btn-compact" type="button" title="Compact conversation context into summary">Compact</button>
+        <button class="ctx-btn" id="btn-undo" type="button" title="Undo last agent file change (checkpoint)" disabled>Undo</button>
+      </div>
+    </div>
+    <textarea id="prompt-input" placeholder="Ask or give a coding task (@ to mention files, Enter = send)"></textarea>
     <div class="composer-actions">
       <span class="hint" id="provider-hint">Ready</span>
       <div class="row">
@@ -587,6 +698,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     role: ${safeDefaultRole},
     model: "auto",
     streaming: false,
+    syncingProvider: false,
+    pendingSmallDefaultCheck: false,
+    didInitialSmallDefault: false,
+    activeCtxEnabled: true,
+    activeEditor: null,
+    tokenUsage: { prompt: 0, output: 0, cached: 0, thoughts: 0, total: 0 },
+    checkpoints: { count: 0, lastLabel: "", lastFiles: [] },
     providers: [],
     roles: [],
     keyStatus: [],
@@ -595,15 +713,25 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     activeStatusId: null,
     activeRawText: "",
     pendingToolEls: [],
+    atOpen: false,
+    atItems: [],
+    atIndex: 0,
+    atRange: null,
+    atTimer: null,
+    syncSafetyTimer: null,
   };
 
   const ROLE_DESCS = {
     coder: "Edits + Diff + Tests",
+    architect: "Read-Only System Design & Tradeoffs",
     debugger: "Diagnostics + Root-Cause Fix",
+    refactorer: "Clean Behavior-Preserving Refactor",
     tester: "Write & Run Tests",
     reviewer: "Read-Only Bug/Security Review",
+    security: "Read-Only Threat & Secret Audit",
     researcher: "Read-Only Codebase Explorer",
     planner: "Read-Only Architecture Plan",
+    improver: "Inspect Logs & Refine .hellogemini/rules.md",
   };
 
   const statusDot = document.getElementById("status-dot");
@@ -626,6 +754,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const messagesEl = document.getElementById("messages");
   const emptyState = document.getElementById("empty-state");
   const toolWarningEl = document.getElementById("tool-warning");
+  const atPopupEl = document.getElementById("at-popup");
+  const activeCtxChip = document.getElementById("active-ctx-chip");
+  const tokenChipEl = document.getElementById("token-chip");
+  const btnCompact = document.getElementById("btn-compact");
+  const btnUndo = document.getElementById("btn-undo");
   const promptInput = document.getElementById("prompt-input");
   const providerHint = document.getElementById("provider-hint");
   const btnSend = document.getElementById("btn-send");
@@ -752,7 +885,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   function cleanToolMessage(raw) {
     return String(raw || "")
-      .replace(/^ERROR:\s*/i, "")
+      .replace(/^ERROR:\\s*/i, "")
       .replace(/^user ne mana kiya$/i, "Cancelled by user.")
       .trim();
   }
@@ -855,7 +988,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       html += '<div class="card-actions">';
       const approveLabel =
         card.kind === "run" ? "Approve & Run" :
-        card.kind === "delete" ? "Approve Delete" : "Apply Edit";
+        card.kind === "delete" ? "Approve Delete" :
+        card.kind === "git_stage" ? "Approve Stage" :
+        card.kind === "git_commit" ? "Approve Commit" : "Apply Edit";
       html += '<button class="success" data-act="approve">' + approveLabel + "</button>";
       if (isDiffKind) {
         html += '<button data-act="openDiff">Show Diff</button>';
@@ -945,41 +1080,143 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     scrollBottom();
   }
 
+  function isLocalProvider(pid) {
+    return pid === "ollama" || pid === "lmstudio";
+  }
+
+  function getEffectiveModelName(pid) {
+    const found = state.providers.find((p) => p.id === pid);
+    const chosen = customModelInput.value.trim() || modelSel.value || "auto";
+    const models = found ? (found.fast_models || []) : [];
+    return (chosen === "auto" && models.length) ? models[0] : chosen;
+  }
+
+  function isSmallLocalModel(pid, effective) {
+    if (!isLocalProvider(pid) || !effective || effective === "auto") return false;
+    return /(?:^|[-_/:])(?:0\\.\\d+|[1-4](?:\\.\\d+)?)b(?:[-_/:]|$)/i.test(effective);
+  }
+
+  function applyProviderSyncUi(syncing) {
+    state.syncingProvider = Boolean(syncing);
+    if (state.syncSafetyTimer) {
+      clearTimeout(state.syncSafetyTimer);
+      state.syncSafetyTimer = null;
+    }
+    if (state.syncingProvider) {
+      btnSend.disabled = true;
+      btnSend.textContent = "Sync...";
+      state.syncSafetyTimer = setTimeout(() => applyProviderSyncUi(false), 6000);
+    } else {
+      btnSend.disabled = false;
+      btnSend.textContent = "Send";
+    }
+  }
+
+  function renderActiveCtxChip() {
+    if (!activeCtxChip) return;
+    const ae = state.activeEditor;
+    activeCtxChip.classList.toggle("off", !state.activeCtxEnabled);
+    if (!ae || !ae.relPath) {
+      activeCtxChip.textContent = state.activeCtxEnabled ? "@ Active: none" : "@ Active: OFF";
+      activeCtxChip.title = "Open a file to auto-attach active editor context (click to toggle)";
+      return;
+    }
+    const base = ae.relPath.split("/").pop() || ae.relPath;
+    if (ae.excluded) {
+      activeCtxChip.textContent = "@ " + base + " (ignored)";
+      activeCtxChip.title = "Sensitive file excluded from auto-context: " + ae.relPath;
+      return;
+    }
+    const rangeTxt = ae.hasSelection
+      ? " L" + ae.selectionStartLine + "-" + ae.selectionEndLine
+      : " L" + ae.cursorLine;
+    activeCtxChip.textContent = (state.activeCtxEnabled ? "@ " : "OFF: ") + base + rangeTxt;
+    activeCtxChip.title = (state.activeCtxEnabled ? "Sending active context: " : "Paused active context: ") + ae.relPath + rangeTxt + " (click to toggle)";
+  }
+
+  function renderTokenChip() {
+    if (!tokenChipEl) return;
+    const u = state.tokenUsage || { prompt: 0, output: 0, cached: 0, thoughts: 0, total: 0 };
+    const total = Number(u.total || 0);
+    const fmt = total >= 1000 ? (total / 1000).toFixed(1).replace(/\\.0$/, "") + "k" : String(total);
+    tokenChipEl.textContent = "Tok: " + fmt;
+    tokenChipEl.title = "Session tokens — in: " + (u.prompt || 0) + ", out: " + (u.output || 0) + ", cached: " + (u.cached || 0) + ", think: " + (u.thoughts || 0);
+  }
+
+  function renderUndoButton() {
+    if (!btnUndo) return;
+    const cp = state.checkpoints || { count: 0, lastLabel: "", lastFiles: [] };
+    const count = Number(cp.count || 0);
+    btnUndo.disabled = count <= 0 || state.streaming;
+    btnUndo.textContent = count > 0 ? ("Undo (" + count + ")") : "Undo";
+    btnUndo.title = count > 0
+      ? ("Undo last agent change: " + (cp.lastLabel || "edit") + (cp.lastFiles && cp.lastFiles.length ? " [" + cp.lastFiles.join(", ") + "]" : ""))
+      : "No agent checkpoints yet";
+  }
+
+  function showInfoBanner(text) {
+    if (!text) return;
+    if (emptyState) emptyState.style.display = "none";
+    const div = document.createElement("div");
+    div.className = "info-banner";
+    div.textContent = String(text);
+    messagesEl.appendChild(div);
+    scrollBottom();
+  }
+
   function setStreaming(active) {
     state.streaming = Boolean(active);
     btnSend.style.display = active ? "none" : "inline-block";
     btnStop.style.display = active ? "inline-block" : "none";
     promptInput.disabled = active;
+    if (!active && !state.syncingProvider) {
+      btnSend.disabled = false;
+      btnSend.textContent = "Send";
+    }
+    renderUndoButton();
   }
 
   function updateToolWarning() {
     if (!toolWarningEl) return;
+    const pid = providerSel.value;
+    const found = state.providers.find((p) => p.id === pid);
+    const effective = getEffectiveModelName(pid);
+    const noTools = new Set(found && Array.isArray(found.no_tools_models) ? found.no_tools_models : []);
+    const isSmall = isSmallLocalModel(pid, effective);
+    const noToolsMatch = noTools.has(effective);
+    const weakProvider = pid === "pollinations";
+
     if (state.mode !== "agent") {
       toolWarningEl.classList.remove("show");
       toolWarningEl.textContent = "";
       return;
     }
-    const pid = providerSel.value;
-    const found = state.providers.find((p) => p.id === pid);
-    const chosen = customModelInput.value.trim() || modelSel.value || "auto";
-    const models = found ? (found.fast_models || []) : [];
-    const effective = (chosen === "auto" && models.length) ? models[0] : chosen;
-    const noTools = new Set(found && Array.isArray(found.no_tools_models) ? found.no_tools_models : []);
-    const isSmall = /(?:^|[-_/:])(?:0\.5|1|1\.5|1\.7|2|3|4)b(?:[-_/:]|$)/i.test(effective);
-    const noToolsMatch = noTools.has(effective);
-    const weakProvider = pid === "pollinations";
 
     if (effective && effective !== "auto" && (noToolsMatch || weakProvider)) {
       const reason = noToolsMatch ? "tool-calling supported nahi hai" : "provider tool-calling limited hai";
       toolWarningEl.textContent = "Warning (" + effective + "): " + reason + " — larger model ya Ask mode use karein.";
       toolWarningEl.classList.add("show");
-    } else if (effective && effective !== "auto" && isSmall) {
-      toolWarningEl.textContent = "Compact local mode (" + effective + "): line-edit + diff cards active. Keep edits focused (1 file at a time).";
+    } else if (isSmall) {
+      toolWarningEl.textContent = "Warning (" + effective + ", <=4B local): Agent mode mein chhote local models unreliable edits kar sakte hain. Best results ke liye Ask mode (default) ya Gemini / OpenRouter / >=7B model use karein.";
       toolWarningEl.classList.add("show");
     } else {
       toolWarningEl.classList.remove("show");
       toolWarningEl.textContent = "";
     }
+  }
+
+  function maybeDefaultSmallLocalToAsk() {
+    const pid = providerSel.value;
+    const effective = getEffectiveModelName(pid);
+    if (!state.streaming && isSmallLocalModel(pid, effective) && state.mode !== "ask") {
+      applyModeUi("ask");
+      vscode.postMessage({ type: "selectMode", mode: "ask" });
+      if (providerHint) {
+        providerHint.textContent = "Defaulted to Ask for <=4B local (" + effective + ")";
+      }
+      return true;
+    }
+    return false;
   }
 
   function refreshModelDropdown() {
@@ -1035,6 +1272,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else {
       providerHint.textContent = "Provider: " + pid;
     }
+    if (state.pendingSmallDefaultCheck) {
+      const effective = getEffectiveModelName(pid);
+      if (effective && effective !== "auto") {
+        state.pendingSmallDefaultCheck = false;
+        maybeDefaultSmallLocalToAsk();
+      }
+    }
     updateToolWarning();
   }
 
@@ -1087,9 +1331,85 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     }
   }
 
+  function closeAtPopup() {
+    state.atOpen = false;
+    state.atItems = [];
+    state.atIndex = 0;
+    state.atRange = null;
+    if (atPopupEl) {
+      atPopupEl.classList.remove("open");
+      atPopupEl.innerHTML = "";
+    }
+  }
+
+  function applyAtSelection(itemPath) {
+    if (!state.atRange) {
+      closeAtPopup();
+      return;
+    }
+    const val = promptInput.value;
+    const before = val.slice(0, state.atRange.start);
+    const after = val.slice(state.atRange.end);
+    const suffix = after.startsWith(" ") ? "" : " ";
+    const inserted = "@" + itemPath + suffix;
+    promptInput.value = before + inserted + after;
+    const caret = before.length + inserted.length;
+    promptInput.focus();
+    promptInput.setSelectionRange(caret, caret);
+    closeAtPopup();
+  }
+
+  function renderAtPopup() {
+    if (!atPopupEl) return;
+    if (!state.atItems || !state.atItems.length) {
+      closeAtPopup();
+      return;
+    }
+    state.atOpen = true;
+    atPopupEl.innerHTML = "";
+    state.atItems.forEach((it, idx) => {
+      const row = document.createElement("div");
+      row.className = "at-item" + (idx === state.atIndex ? " active" : "");
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = "@" + it.path;
+      nameSpan.style.overflow = "hidden";
+      nameSpan.style.textOverflow = "ellipsis";
+      nameSpan.style.whiteSpace = "nowrap";
+      const kindSpan = document.createElement("span");
+      kindSpan.className = "at-kind";
+      kindSpan.textContent = it.kind || "file";
+      row.appendChild(nameSpan);
+      row.appendChild(kindSpan);
+      row.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        applyAtSelection(it.path);
+      });
+      atPopupEl.appendChild(row);
+    });
+    atPopupEl.classList.add("open");
+  }
+
+  function detectAtTrigger() {
+    const pos = promptInput.selectionStart || 0;
+    const val = promptInput.value.slice(0, pos);
+    const m = /(?:^|\\s)@([^\\s@]*)$/.exec(val);
+    if (!m) {
+      closeAtPopup();
+      return;
+    }
+    const query = m[1] || "";
+    const atPos = pos - query.length - 1;
+    state.atRange = { start: atPos, end: pos, query };
+    if (state.atTimer) clearTimeout(state.atTimer);
+    state.atTimer = setTimeout(() => {
+      vscode.postMessage({ type: "requestMentions", query });
+    }, 55);
+  }
+
   function sendPrompt() {
     const text = promptInput.value.trim();
-    if (!text || state.streaming) return;
+    if (!text || state.streaming || state.syncingProvider) return;
+    closeAtPopup();
     promptInput.value = "";
     createMessageBubble("user", text, "user");
     setStreaming(true);
@@ -1111,6 +1431,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       role: (roleSel && roleSel.value) || state.role || "coder",
       provider: providerSel.value,
       model: modelOverride,
+      activeContextEnabled: state.activeCtxEnabled,
     });
   }
 
@@ -1284,20 +1605,79 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   providerSel.addEventListener("change", () => {
     state.provider = providerSel.value;
     state.model = "auto";
+    const localCheck = isLocalProvider(state.provider);
+    state.pendingSmallDefaultCheck = localCheck;
+    const needsSync = state.provider === "lmstudio" || state.provider === "ollama" || state.provider === "openrouter" || state.provider === "custom";
+    if (needsSync && !state.streaming) {
+      applyProviderSyncUi(true);
+    }
     refreshModelDropdown();
     vscode.postMessage({ type: "selectProvider", provider: state.provider });
   });
   modelSel.addEventListener("change", () => {
     state.model = modelSel.value;
     modelSel.title = "Model: " + (state.model || "auto");
+    state.pendingSmallDefaultCheck = false;
+    maybeDefaultSmallLocalToAsk();
     updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
   customModelInput.addEventListener("input", () => {
+    maybeDefaultSmallLocalToAsk();
     updateToolWarning();
     vscode.postMessage({ type: "selectModel", model: customModelInput.value.trim() || state.model });
   });
+  if (activeCtxChip) {
+    activeCtxChip.addEventListener("click", () => {
+      state.activeCtxEnabled = !state.activeCtxEnabled;
+      renderActiveCtxChip();
+    });
+  }
+  if (btnCompact) {
+    btnCompact.addEventListener("click", () => {
+      if (state.streaming || btnCompact.disabled) return;
+      btnCompact.disabled = true;
+      btnCompact.textContent = "Compacting...";
+      vscode.postMessage({ type: "compactChat" });
+    });
+  }
+  if (btnUndo) {
+    btnUndo.addEventListener("click", () => {
+      if (state.streaming) return;
+      vscode.postMessage({ type: "undoLastChange" });
+    });
+  }
+  promptInput.addEventListener("input", detectAtTrigger);
+  promptInput.addEventListener("click", detectAtTrigger);
+  promptInput.addEventListener("blur", () => {
+    setTimeout(closeAtPopup, 140);
+  });
   promptInput.addEventListener("keydown", (e) => {
+    if (state.atOpen && state.atItems.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        state.atIndex = (state.atIndex + 1) % state.atItems.length;
+        renderAtPopup();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        state.atIndex = (state.atIndex - 1 + state.atItems.length) % state.atItems.length;
+        renderAtPopup();
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const chosen = state.atItems[state.atIndex];
+        if (chosen) applyAtSelection(chosen.path);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeAtPopup();
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       sendPrompt();
@@ -1319,18 +1699,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         statusText.textContent = "Sidecar " + msg.status;
         statusDot.parentElement.title = msg.detail || "";
       }
-    } else if (msg.type === "hydrate") {
-      state.providers = msg.providers || [];
+    } else if (msg.type === "providerSyncState") {
+      applyProviderSyncUi(Boolean(msg.syncing));
+    } else if (msg.type === "providersUpdatedPatch") {
+      applyProviderSyncUi(false);
+      state.providers = msg.providers || state.providers;
       if (Array.isArray(msg.roles) && msg.roles.length) state.roles = msg.roles;
-      state.keyStatus = msg.keyStatus || [];
-      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
-      if (msg.provider) {
-        state.provider = msg.provider;
-        providerSel.value = msg.provider;
-      }
-      if (msg.model) state.model = msg.model;
-      if (msg.mode) applyModeUi(msg.mode);
-      if (msg.role) applyRoleUi(msg.role);
+      if (Array.isArray(msg.keyStatus)) state.keyStatus = msg.keyStatus;
       if (msg.endpoints) {
         epOpenrouter.value = msg.endpoints.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1";
         epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";
@@ -1338,13 +1713,95 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         epCustomBase.value = msg.endpoints.CUSTOM_API_BASE || "";
         epCustomModel.value = msg.endpoints.CUSTOM_MODEL || "";
       }
-      if (msg.activeSession) {
-        hydrateSavedSession(msg.activeSession);
-      } else {
+      if (msg.tokenUsage) {
+        state.tokenUsage = msg.tokenUsage;
+        renderTokenChip();
+      }
+      if (msg.checkpoints) {
+        state.checkpoints = msg.checkpoints;
+        renderUndoButton();
+      }
+      refreshModelDropdown();
+      renderKeysList();
+    } else if (msg.type === "mentionsResult") {
+      if (state.atRange && String(msg.query || "") === String(state.atRange.query || "")) {
+        state.atItems = Array.isArray(msg.items) ? msg.items : [];
+        state.atIndex = 0;
+        renderAtPopup();
+      }
+    } else if (msg.type === "activeEditorUpdate") {
+      state.activeEditor = msg.activeEditor || null;
+      renderActiveCtxChip();
+    } else if (msg.type === "checkpointsUpdated") {
+      state.checkpoints = msg.summary || { count: 0, lastLabel: "", lastFiles: [] };
+      renderUndoButton();
+    } else if (msg.type === "compactResult") {
+      if (btnCompact) {
+        btnCompact.disabled = false;
+        btnCompact.textContent = "Compact";
+      }
+      if (msg.error) {
+        createMessageBubble("error", cleanToolMessage(msg.message || "Compact failed"), "error");
+      } else if (!msg.silentIfCompacted || !msg.compacted) {
+        showInfoBanner(msg.message || "Conversation memory compacted.");
+      }
+    } else if (msg.type === "infoNotice") {
+      showInfoBanner(msg.message || "");
+      if (msg.checkpoints) {
+        state.checkpoints = msg.checkpoints;
+        renderUndoButton();
+      }
+    } else if (msg.type === "hydrate") {
+      applyProviderSyncUi(false);
+      state.providers = msg.providers || [];
+      if (Array.isArray(msg.roles) && msg.roles.length) state.roles = msg.roles;
+      state.keyStatus = msg.keyStatus || [];
+      if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      if (msg.tokenUsage) {
+        state.tokenUsage = msg.tokenUsage;
+      }
+      if (msg.checkpoints) {
+        state.checkpoints = msg.checkpoints;
+      }
+      if ("activeEditor" in msg) {
+        state.activeEditor = msg.activeEditor || null;
+      }
+      if (msg.endpoints) {
+        epOpenrouter.value = msg.endpoints.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1";
+        epLmstudio.value = msg.endpoints.LMSTUDIO_HOST || "";
+        epOllama.value = msg.endpoints.OLLAMA_HOST || "";
+        epCustomBase.value = msg.endpoints.CUSTOM_API_BASE || "";
+        epCustomModel.value = msg.endpoints.CUSTOM_MODEL || "";
+      }
+      if (state.streaming) {
         refreshModelDropdown();
+      } else {
+        if (msg.provider) {
+          state.provider = msg.provider;
+          providerSel.value = msg.provider;
+        }
+        if (msg.model) state.model = msg.model;
+        if (msg.mode) applyModeUi(msg.mode);
+        if (msg.role) applyRoleUi(msg.role);
+        if (msg.activeSession) {
+          hydrateSavedSession(msg.activeSession);
+        } else {
+          refreshModelDropdown();
+        }
+        const curEff = getEffectiveModelName(providerSel.value);
+        if (!state.didInitialSmallDefault && (!msg.activeSession || !(msg.activeSession.items || []).length) && isSmallLocalModel(providerSel.value, curEff) && state.mode !== "ask") {
+          state.didInitialSmallDefault = true;
+          applyModeUi("ask");
+          vscode.postMessage({ type: "selectMode", mode: "ask" });
+        } else {
+          state.didInitialSmallDefault = true;
+        }
       }
       renderKeysList();
       renderHistoryList();
+      renderActiveCtxChip();
+      renderTokenChip();
+      renderUndoButton();
     } else if (msg.type === "sessionRestored") {
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       hydrateSavedSession(msg.session);
@@ -1376,6 +1833,16 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         setTransientStatus(data.message || "Escalating to smart model tier...");
       } else if (ev.type === "verifier") {
         setTransientStatus("Review: " + (data.feedback || (data.pass ? "passed" : "issues found")));
+      } else if (ev.type === "usage") {
+        if (data.session_totals) {
+          state.tokenUsage = data.session_totals;
+          renderTokenChip();
+        }
+      } else if (ev.type === "info") {
+        if (data.message) showInfoBanner(data.message);
+      } else if (ev.type === "compact") {
+        const msgTxt = (data.message || "Compacted older turns") + (data.summary ? "\\n" + data.summary : "");
+        showInfoBanner(msgTxt);
       } else if (ev.type === "token_chunk") {
         if (data.text) appendStreamChunk(data.text);
       } else if (ev.type === "done") {
@@ -1406,6 +1873,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
     } else if (msg.type === "resetChatUi") {
       clearChatUi();
+      state.tokenUsage = { prompt: 0, output: 0, cached: 0, thoughts: 0, total: 0 };
+      renderTokenChip();
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       renderHistoryList();
     } else if (msg.type === "chatError") {

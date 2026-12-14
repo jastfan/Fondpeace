@@ -1,13 +1,40 @@
+import { execFile } from "node:child_process";
 import * as path from "node:path";
 import * as vscode from "vscode";
+import { CheckpointManager } from "./checkpointStore";
 import { DiffManager } from "./diffManager";
 import { SidecarClient } from "./sidecarClient";
 
 const EXCLUDE_GLOB = "**/{node_modules,.git,__pycache__,.venv,dist,build,.ai_backup,.agent_logs,.next,.cache}/**";
 
+const BLOCKED_RISKY_PATTERNS: RegExp[] = [
+  /\brm\s+-[^\n]*r[^\n]*f|\brm\s+-[^\n]*f[^\n]*r/i,
+  /\bdel\s+[^\n]*(?:\/[sqf]|-[sqf])/i,
+  /\b(?:rmdir|rd)\s+[^\n]*\/s\b/i,
+  /\bRemove-Item\b[^\n]*-(?:Recurse|Force)/i,
+  /\bformat(?:\.com)?\s+[a-z]:/i,
+  /\bmkfs(?:\.[a-z0-9]+)?\b/i,
+  /\bdd\s+if=/i,
+  /\bdiskpart\b/i,
+  /\bshutdown\b/i,
+  /\breboot\b/i,
+  /\bbcdedit\b/i,
+  /\breg\s+delete\s+HK(?:LM|CR|CU)\\/i,
+  /\b(?:curl|wget|irm|iwr)\b[^|\n]*\|\s*(?:sh|bash|python|powershell|pwsh|cmd|iex)/i,
+  /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;/,
+];
+
+export function matchBlockedRiskyCommand(cmd: string): string | null {
+  const s = String(cmd || "");
+  for (const pat of BLOCKED_RISKY_PATTERNS) {
+    if (pat.test(s)) return pat.source;
+  }
+  return null;
+}
+
 export interface ApprovalCardPayload {
   id: string;
-  kind: "file_write" | "file_create" | "delete" | "run" | "inline_edit";
+  kind: "file_write" | "file_create" | "delete" | "run" | "inline_edit" | "git_stage" | "git_commit";
   title: string;
   path?: string;
   command?: string;
@@ -73,7 +100,8 @@ export class VscodeToolHost implements vscode.Disposable {
 
   constructor(
     private readonly sidecar: SidecarClient,
-    private readonly diffManager: DiffManager
+    private readonly diffManager: DiffManager,
+    private readonly checkpoints?: CheckpointManager
   ) {
     this.termCloseSub = vscode.window.onDidCloseTerminal((term) => {
       if (term === this.agentTerminal) {
@@ -195,6 +223,8 @@ export class VscodeToolHost implements vscode.Disposable {
         result = await this.toolDelete(callId, String(args.path || ""));
       } else if (kind === "run") {
         result = await this.toolRunTerminal(callId, String(args.command || ""), Boolean(args.risky));
+      } else if (kind === "git_write") {
+        result = await this.toolGitWrite(callId, args);
       } else if (kind === "diagnostics") {
         result = await this.toolDiagnostics(args.path ? String(args.path) : undefined);
       } else if (kind === "symbols") {
@@ -473,6 +503,9 @@ export class VscodeToolHost implements vscode.Disposable {
       newContent,
       isNew,
       title: `HelloGemini Diff: ${rel} (Apply / Reject)`,
+      onBeforeApply: () => {
+        this.checkpoints?.recordBeforeWrite(rel, !isNew, oldContent);
+      },
       onSettled: (dec, error) => {
         lastApplyErr = error;
         this.updateCard({
@@ -513,7 +546,15 @@ export class VscodeToolHost implements vscode.Disposable {
       return `Cancelled: user declined deleting ${rel}.`;
     }
 
+    let preDeleteContent = "";
+    try {
+      preDeleteContent = await this.readUtf8(uri);
+    } catch {
+      preDeleteContent = "";
+    }
+
     let deleteMethod = "Recycle Bin";
+    this.checkpoints?.recordBeforeWrite(rel, true, preDeleteContent);
     try {
       await vscode.workspace.fs.delete(uri, { useTrash: true });
     } catch {
@@ -530,8 +571,71 @@ export class VscodeToolHost implements vscode.Disposable {
     return `Deleted ${rel} (${deleteMethod}) via VS Code FS.`;
   }
 
+  private async toolGitWrite(callId: string, args: Record<string, unknown>): Promise<string> {
+    const op = String(args.op || "stage").trim().toLowerCase() === "commit" ? "commit" : "stage";
+    const gitArgs = Array.isArray(args.args) ? args.args.map(String) : [];
+    const cmdText = String(args.command || `git ${gitArgs.join(" ")}`).trim();
+    const preview = String(args.preview || "").trim();
+
+    const firstArg = (gitArgs[0] || "").toLowerCase();
+    if (firstArg === "push" || String(args.op || "").toLowerCase() === "push") {
+      return "ERROR: 'git push' is never executed automatically by HelloGemini Agent. Push manually after reviewing commits.";
+    }
+    if (!gitArgs.length) {
+      return "ERROR: git_write missing git arguments.";
+    }
+
+    const rootFs = path.resolve(this.getWorkspaceRoot());
+    const card: ApprovalCardPayload = {
+      id: callId,
+      kind: op === "commit" ? "git_commit" : "git_stage",
+      title: op === "commit" ? "Git Commit (Manual Approval)?" : "Git Stage Files (Manual Approval)?",
+      command: cmdText,
+      cwd: rootFs,
+      diffText: preview.slice(0, 2500),
+      status: "pending",
+    };
+    this.emitCard(card);
+
+    const approved = await this.waitForCardDecision(callId);
+    if (!approved) {
+      this.updateCard({ ...card, status: "rejected", output: "Cancelled by user" });
+      return `Cancelled: user declined '${cmdText}'.`;
+    }
+
+    this.updateCard({ ...card, status: "running" });
+    return new Promise<string>((resolve) => {
+      execFile("git", gitArgs, { cwd: rootFs, timeout: 30000, windowsHide: true }, (err, stdout, stderr) => {
+        const combined = `${stdout || ""}${stderr || ""}`.trim();
+        if (err) {
+          const msg = combined || err.message;
+          this.updateCard({ ...card, status: "error", output: msg, exitCode: typeof err.code === "number" ? err.code : 1 });
+          resolve(`ERROR: ${msg}`);
+          return;
+        }
+        const okOut = combined || `Completed ${cmdText}`;
+        this.updateCard({ ...card, status: "done", output: okOut, exitCode: 0 });
+        resolve(okOut);
+      });
+    });
+  }
+
   private async toolRunTerminal(callId: string, command: string, risky: boolean): Promise<string> {
     if (!command.trim()) return "ERROR: 'run' requires 'command'.";
+    const blockedPat = matchBlockedRiskyCommand(command);
+    if (blockedPat) {
+      const msg = `Blocked destructive terminal command by safety policy (${blockedPat}): ${command}`;
+      this.emitCard({
+        id: callId,
+        kind: "run",
+        title: "Blocked Destructive Command",
+        command,
+        risky: true,
+        status: "error",
+        output: msg,
+      });
+      return `ERROR: ${msg}`;
+    }
     const rootFs = path.resolve(this.getWorkspaceRoot());
     const card: ApprovalCardPayload = {
       id: callId,

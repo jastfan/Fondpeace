@@ -650,9 +650,12 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
     elif response_mime == "application/json" and pid in ("openai", "groq", "deepseek", "mistral", "openrouter", "xai", "cerebras", "9router", "ollama", "lmstudio", "custom"):
         body["response_format"] = {"type": "json_object"}
 
+    prompt_chars = sum(len(str(m.get("content") or "")) for m in messages)
     t0 = time.time()
     if on_chunk and not tools:
         body["stream"] = True
+        if pid != "pollinations":
+            body["stream_options"] = {"include_usage": True}
         try:
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
             with urllib.request.urlopen(req, timeout=req_timeout) as r:
@@ -680,16 +683,19 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
                 secs = time.time() - t0
                 txt = "".join(chunks).strip()
                 if txt:
+                    p_tok = int(usage_obj.get("prompt_tokens") or 0) or max(1, prompt_chars // 4)
+                    o_tok = int(usage_obj.get("completion_tokens") or 0) or max(1, len(txt) // 4)
                     usage = {
                         "provider": pid, "model": model, "key": _mask(key) if key else "free/local",
                         "secs": round(secs, 2),
-                        "prompt": int(usage_obj.get("prompt_tokens") or 0),
-                        "output": int(usage_obj.get("completion_tokens") or 0),
+                        "prompt": p_tok,
+                        "output": o_tok,
                         "thoughts": 0, "cached": 0,
                     }
                     return txt, 200, "", usage
         except Exception:
             body.pop("stream", None)
+            body.pop("stream_options", None)
 
     code, data = _http_json(url, headers, body, timeout=req_timeout)
     secs = time.time() - t0
@@ -723,11 +729,13 @@ def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2
         text = (msg_obj.get("content") or "").strip()
 
     u = data.get("usage") or {}
+    p_tok = int(u.get("prompt_tokens") or 0) or (max(1, prompt_chars // 4) if text else 0)
+    o_tok = int(u.get("completion_tokens") or 0) or (max(1, len(text) // 4) if text else 0)
     usage = {
         "provider": pid, "model": model, "key": _mask(key) if key else "free/local",
         "secs": round(secs, 2),
-        "prompt": int(u.get("prompt_tokens") or 0),
-        "output": int(u.get("completion_tokens") or 0),
+        "prompt": p_tok,
+        "output": o_tok,
         "thoughts": 0, "cached": 0,
     }
     return text, 200, "", usage
