@@ -1512,16 +1512,43 @@ def index_workspace_symbols(root=None, query=""):
 
 
 # ---------- Context, Compaction, Subagent & Verifier ----------
+RULE_CANDIDATE_FILES = (
+    ".hellogemini/rules.md",
+    "AGENTS.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".windsurfrules",
+    ".clinerules",
+    ".ai_rules",
+)
+
+
+def list_project_rules_files(root=None):
+    base_root = root or ROOT
+    found = []
+    for name in RULE_CANDIDATE_FILES:
+        p = os.path.join(base_root, name)
+        if os.path.isfile(p):
+            found.append(name.replace("\\", "/"))
+    rules_dir = os.path.join(base_root, ".cursor", "rules")
+    if os.path.isdir(rules_dir):
+        try:
+            for fn in sorted(os.listdir(rules_dir)):
+                if fn.lower().endswith((".md", ".mdc")):
+                    found.append(f".cursor/rules/{fn}")
+        except OSError:
+            pass
+    return found
+
+
 def load_project_context(root=None):
     base_root = root or ROOT
     notes = []
-    for name in ("AGENTS.md", "GEMINI.md", ".clinerules", ".ai_rules", ".hellogemini/rules.md"):
-        p = os.path.join(base_root, name)
-        if os.path.isfile(p):
-            try:
-                notes.append(f"[{name}]\n{read_raw(name, root=base_root)[:3500]}")
-            except Exception:
-                pass
+    for rel in list_project_rules_files(base_root)[:10]:
+        try:
+            notes.append(f"[{rel}]\n{read_raw(rel, root=base_root)[:3500]}")
+        except Exception:
+            pass
     file_list = list(iter_files(".", root=base_root))
     summary = f"Workspace files ({len(file_list)}): " + ", ".join(file_list[:50])
     if len(file_list) > 50:
@@ -1857,17 +1884,18 @@ def expand_at_mentions_detailed(task, root=None, extra_mentions=None):
                 prob_txt = "\n".join(probs) if probs else "No workspace diagnostics/problems found."
             _add_virtual("problems", "IDE PROBLEMS / DIAGNOSTICS", prob_txt)
             continue
-        if low_tok == "git":
-            git_txt = extra.get("git")
+        if low_tok in ("git", "diff"):
+            git_txt = extra.get(low_tok) or extra.get("git")
             if git_txt is None:
                 if os.path.isdir(os.path.join(base_root, ".git")) and shutil.which("git"):
                     st_r = subprocess.run(["git", "status", "--short"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
                     df_r = subprocess.run(["git", "diff"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
+                    df_c = subprocess.run(["git", "diff", "--cached"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
                     lg_r = subprocess.run(["git", "log", "-n", "5", "--oneline"], cwd=base_root, capture_output=True, text=True, errors="replace", timeout=10)
-                    git_txt = f"STATUS:\n{(st_r.stdout or '').strip() or '(clean)'}\n\nRECENT COMMITS:\n{(lg_r.stdout or '').strip()}\n\nDIFF:\n{(df_r.stdout or '').strip() or '(no unstaged diff)'}"
+                    git_txt = f"STATUS:\n{(st_r.stdout or '').strip() or '(clean)'}\n\nRECENT COMMITS:\n{(lg_r.stdout or '').strip()}\n\nSTAGED DIFF:\n{(df_c.stdout or '').strip() or '(none)'}\n\nUNSTAGED DIFF:\n{(df_r.stdout or '').strip() or '(no unstaged diff)'}"
                 else:
                     git_txt = "(no git repository in workspace)"
-            _add_virtual("git", "GIT STATUS & DIFF CONTEXT", git_txt)
+            _add_virtual(low_tok, "GIT DIFF & STATUS CONTEXT" if low_tok == "diff" else "GIT STATUS & DIFF CONTEXT", git_txt)
             continue
         if low_tok == "terminal":
             term_txt = extra.get("terminal") or "(no recent agent terminal output captured yet)"

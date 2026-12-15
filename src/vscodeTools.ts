@@ -237,7 +237,7 @@ export class VscodeToolHost implements vscode.Disposable {
         this.updateCard({
           ...card,
           status: err ? "error" : d === "applied" ? "applied" : "rejected",
-          output: err || (d === "applied" ? "Applied snippet via VS Code WorkspaceEdit" : "Rejected by user"),
+          output: err || (d === "applied" ? "Applied snippet via Studio WorkspaceEdit" : "Rejected by user"),
         });
       },
     });
@@ -401,6 +401,22 @@ export class VscodeToolHost implements vscode.Disposable {
     try {
       this.sidecar.output.appendLine(`[vscode-tool] #${callId} ${kind} ${JSON.stringify(args).slice(0, 140)}`);
 
+      const approvalPolicy = vscode.workspace.getConfiguration("hellogemini").get<string>("approvalPolicy", "manual-writes");
+      if (
+        approvalPolicy === "manual-all" &&
+        ["list", "search", "outline", "read", "read_raw", "diagnostics", "symbols"].includes(kind)
+      ) {
+        const choice = await vscode.window.showWarningMessage(
+          `HelloGemini Strict Approvals: Allow read tool '${kind}'?`,
+          { modal: false },
+          "Allow Once",
+          "Deny"
+        );
+        if (choice !== "Allow Once") {
+          throw new Error(`Denied by Strict Approval Policy ('${kind}').`);
+        }
+      }
+
       if (kind === "list") {
         result = await this.toolList(String(args.dir || "."));
       } else if (kind === "search") {
@@ -434,7 +450,7 @@ export class VscodeToolHost implements vscode.Disposable {
         result = await this.toolSymbols(String(args.query || ""));
       } else {
         ok = false;
-        errorMsg = `ERROR: Unsupported VS Code tool '${kind}'`;
+        errorMsg = `ERROR: Unsupported Studio tool '${kind}'`;
       }
     } catch (err) {
       ok = false;
@@ -716,13 +732,13 @@ export class VscodeToolHost implements vscode.Disposable {
         this.updateCard({
           ...card,
           status: error ? "error" : dec === "applied" ? "applied" : "rejected",
-          output: error || (dec === "applied" ? "Applied via VS Code WorkspaceEdit" : "Rejected by user"),
+          output: error || (dec === "applied" ? "Applied via Studio WorkspaceEdit" : "Rejected by user"),
         });
       },
     });
 
     if (decision === "applied") {
-      return `Applied edit to ${rel} (+${add} -${rem}) via VS Code WorkspaceEdit.`;
+      return `Applied edit to ${rel} (+${add} -${rem}) via Studio WorkspaceEdit.`;
     }
     if (lastApplyErr) {
       return `ERROR: ${lastApplyErr}`;
@@ -774,8 +790,8 @@ export class VscodeToolHost implements vscode.Disposable {
         return `ERROR: Failed to delete ${rel}: ${msg}`;
       }
     }
-    this.updateCard({ ...card, status: "done", output: `Deleted ${rel} (${deleteMethod}) via VS Code FS` });
-    return `Deleted ${rel} (${deleteMethod}) via VS Code FS.`;
+    this.updateCard({ ...card, status: "done", output: `Deleted ${rel} (${deleteMethod}) via Studio FS` });
+    return `Deleted ${rel} (${deleteMethod}) via Studio FS.`;
   }
 
   private async toolGitWrite(callId: string, args: Record<string, unknown>): Promise<string> {
@@ -858,7 +874,7 @@ export class VscodeToolHost implements vscode.Disposable {
     const card: ApprovalCardPayload = {
       id: callId,
       kind: "run",
-      title: `Run command in VS Code Terminal?`,
+      title: `Run command in Studio Terminal?`,
       command,
       cwd: rootFs,
       risky,
@@ -886,7 +902,7 @@ export class VscodeToolHost implements vscode.Disposable {
     const si = await this.waitForShellIntegration(term, 3500);
     if (!si) {
       term.sendText(command, true);
-      const msg = "Sent command to VS Code Terminal 'HelloGemini Agent' (shell integration unavailable — stdout/exit code cannot be captured automatically; inspect Terminal panel).";
+      const msg = "Sent command to Studio Terminal 'HelloGemini Agent' (shell integration unavailable — stdout/exit code cannot be captured automatically; inspect Terminal panel).";
       this.updateCard({ ...card, status: "done", output: msg });
       return msg;
     }

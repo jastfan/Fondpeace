@@ -421,6 +421,7 @@ class WebRuntime:
             "pending_approvals": pending_list,
             "bg_jobs": agent.list_bg_processes(),
             "mcp_servers": mcp_count,
+            "rules_files": agent.list_project_rules_files(self.root),
         }
 
 

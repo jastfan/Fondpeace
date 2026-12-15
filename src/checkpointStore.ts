@@ -124,6 +124,38 @@ export class CheckpointManager {
     };
   }
 
+  listCheckpoints(): Array<{ id: string; label: string; createdAt: number; files: string[] }> {
+    return this.groups
+      .slice()
+      .reverse()
+      .map((g) => ({
+        id: g.id,
+        label: g.label,
+        createdAt: g.createdAt,
+        files: Object.keys(g.files),
+      }));
+  }
+
+  async rollbackTo(checkpointId: string): Promise<{ ok: boolean; message: string; restored: string[] }> {
+    const idx = this.groups.findIndex((g) => g.id === checkpointId);
+    if (idx < 0) {
+      return { ok: false, message: "Checkpoint not found.", restored: [] };
+    }
+    const allRestored: string[] = [];
+    while (this.groups.length - 1 >= idx) {
+      const res = await this.undoLast();
+      allRestored.push(...res.restored);
+      if (!res.ok) {
+        return { ok: false, message: res.message, restored: allRestored };
+      }
+    }
+    return {
+      ok: true,
+      message: `Rolled back ${allRestored.length} file change(s).`,
+      restored: allRestored,
+    };
+  }
+
   async undoLast(): Promise<{ ok: boolean; message: string; restored: string[] }> {
     const grp = this.groups[this.groups.length - 1];
     if (!grp) {

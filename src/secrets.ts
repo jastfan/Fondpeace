@@ -126,7 +126,7 @@ export class SecretManager {
         envVar: s.envVar,
         placeholder: SECRET_KEY_SPECS.find((x) => x.envVar === s.envVar)?.placeholder || "",
       })),
-      { placeHolder: "Select provider API key to save in VS Code SecretStorage" }
+      { placeHolder: "Select provider API key to save in Studio SecretStorage" }
     );
     if (!pick) return false;
 
