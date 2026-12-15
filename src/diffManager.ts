@@ -32,12 +32,20 @@ interface PendingDiffEntry {
 export class DiffManager implements vscode.TextDocumentContentProvider, vscode.Disposable {
   private readonly onDidChangeEmitter = new vscode.EventEmitter<vscode.Uri>();
   public readonly onDidChange = this.onDidChangeEmitter.event;
+  private readonly onDidChangePendingEmitter = new vscode.EventEmitter<Array<{ id: string; relPath: string; title: string; isNew: boolean }>>();
+  public readonly onDidChangePending = this.onDidChangePendingEmitter.event;
 
   private readonly virtualContents = new Map<string, string>();
   private readonly pendingById = new Map<string, PendingDiffEntry>();
   private readonly uriToId = new Map<string, string>();
 
   constructor(private readonly output: vscode.OutputChannel) {}
+
+  listPending(): Array<{ id: string; relPath: string; title: string; isNew: boolean }> {
+    return Array.from(this.pendingById.values())
+      .filter((e) => !e.settled)
+      .map((e) => ({ id: e.id, relPath: e.relPath, title: e.title, isNew: e.isNew }));
+  }
 
   provideTextDocumentContent(uri: vscode.Uri): string {
     return this.virtualContents.get(uri.toString()) ?? "";
@@ -257,7 +265,9 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
   }
 
   private async updateDiffContext(): Promise<void> {
-    const hasPending = Array.from(this.pendingById.values()).some((e) => !e.settled);
+    const pending = this.listPending();
+    this.onDidChangePendingEmitter.fire(pending);
+    const hasPending = pending.length > 0;
     try {
       await vscode.commands.executeCommand("setContext", "hellogemini.hasPendingDiff", hasPending);
     } catch {
@@ -267,6 +277,7 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
 
   dispose(): void {
     this.rejectAll("Extension disposed");
+    this.onDidChangePendingEmitter.dispose();
     this.onDidChangeEmitter.dispose();
   }
 }

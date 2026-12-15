@@ -2,7 +2,7 @@
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
   "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "capabilities": {
@@ -33,7 +33,12 @@
     "onCommand:hellogemini.rejectDiff",
     "onCommand:hellogemini.undoLastAgentEdit",
     "onCommand:hellogemini.compactContext",
-    "onCommand:hellogemini.toggleInlineCompletions"
+    "onCommand:hellogemini.toggleInlineCompletions",
+    "onCommand:hellogemini.openAgentWorkspace",
+    "onCommand:hellogemini.openModelHub",
+    "onCommand:hellogemini.openWelcome",
+    "onCommand:hellogemini.openShortcuts",
+    "onCommand:hellogemini.openSettingsCenter"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -117,6 +122,112 @@
       {
         "command": "hellogemini.toggleInlineCompletions",
         "title": "HelloGemini: Toggle Inline Tab Autocomplete"
+      },
+      {
+        "command": "hellogemini.openAgentWorkspace",
+        "title": "HelloGemini: Open Agent Workspace",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "hellogemini.openModelHub",
+        "title": "HelloGemini: Open Model Hub"
+      },
+      {
+        "command": "hellogemini.openWelcome",
+        "title": "HelloGemini: Open Welcome & Onboarding"
+      },
+      {
+        "command": "hellogemini.openShortcuts",
+        "title": "HelloGemini: Keyboard Shortcuts Cheat Sheet"
+      },
+      {
+        "command": "hellogemini.openSettingsCenter",
+        "title": "HelloGemini: Control Center & Settings",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "hellogemini.switchTheme",
+        "title": "HelloGemini: Switch Studio Theme"
+      },
+      {
+        "command": "hellogemini.toggleApprovalMode",
+        "title": "HelloGemini: Toggle Approvals Mode"
+      },
+      {
+        "command": "hellogemini.selectModelQuick",
+        "title": "HelloGemini: Pick Provider / Model"
+      },
+      {
+        "command": "hellogemini.selectModeQuick",
+        "title": "HelloGemini: Switch Mode / Role"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "hellogemini.onboarding",
+        "title": "Get Started with HelloGemini Studio",
+        "description": "Configure keys or local models, select your Studio theme, and launch your first agent task.",
+        "featuredFor": [
+          "*"
+        ],
+        "steps": [
+          {
+            "id": "hg.openFolder",
+            "title": "Open a Project Folder",
+            "description": "Open your codebase to unlock symbol search, diagnostics, and checkpointed diff edits.\n[Open Folder](command:workbench.action.files.openFolder)",
+            "media": {
+              "markdown": "./media/walkthrough-folder.md"
+            },
+            "completionEvents": [
+              "onStartupFinished"
+            ]
+          },
+          {
+            "id": "hg.addKey",
+            "title": "Add API Key or Connect Local Server",
+            "description": "Store cloud API keys safely in SecretStorage or use Ollama / LM Studio offline.\n[Set API Key](command:hellogemini.setApiKey)",
+            "media": {
+              "markdown": "./media/walkthrough-keys.md"
+            },
+            "completionEvents": [
+              "onCommand:hellogemini.setApiKey"
+            ]
+          },
+          {
+            "id": "hg.pickModel",
+            "title": "Pick Model & Check Device RAM Fit",
+            "description": "Open the Model Hub to browse Hugging Face GGUFs sized for your hardware.\n[Open Model Hub](command:hellogemini.openModelHub)",
+            "media": {
+              "markdown": "./media/walkthrough-models.md"
+            },
+            "completionEvents": [
+              "onCommand:hellogemini.openModelHub"
+            ]
+          },
+          {
+            "id": "hg.tryAgent",
+            "title": "Try Agent Workspace",
+            "description": "Launch the full-tab Agent Workspace with live plan steps, diff review, and checkpoints.\n[Open Agent Workspace](command:hellogemini.openAgentWorkspace)",
+            "media": {
+              "markdown": "./media/walkthrough-agent.md"
+            },
+            "completionEvents": [
+              "onCommand:hellogemini.openAgentWorkspace"
+            ]
+          },
+          {
+            "id": "hg.shortcutsThemes",
+            "title": "Learn Shortcuts & Switch Studio Theme",
+            "description": "Try HelloGemini Dark, Light, or High Contrast and review the AI keybindings.\n[Open Shortcuts](command:hellogemini.openShortcuts) | [Switch Theme](command:hellogemini.switchTheme)",
+            "media": {
+              "markdown": "./media/walkthrough-shortcuts.md"
+            },
+            "completionEvents": [
+              "onCommand:hellogemini.openShortcuts",
+              "onCommand:hellogemini.switchTheme"
+            ]
+          }
+        ]
       }
     ],
     "menus": {
@@ -161,6 +272,22 @@
       {
         "command": "hellogemini.openChat",
         "key": "ctrl+alt+l"
+      },
+      {
+        "command": "hellogemini.openChat",
+        "key": "ctrl+l"
+      },
+      {
+        "command": "hellogemini.openAgentWorkspace",
+        "key": "ctrl+i"
+      },
+      {
+        "command": "hellogemini.openModelHub",
+        "key": "ctrl+shift+m"
+      },
+      {
+        "command": "hellogemini.openShortcuts",
+        "key": "ctrl+alt+s"
       },
       {
         "command": "hellogemini.inlineEdit",
@@ -252,6 +379,20 @@
           "type": "boolean",
           "default": false,
           "description": "Use native LLM function/tool-calling API when supported instead of JSON prompt format."
+        },
+        "hellogemini.approvalPolicy": {
+          "type": "string",
+          "default": "manual-writes",
+          "enum": [
+            "manual-writes",
+            "manual-all"
+          ],
+          "description": "Guarded ('manual-writes'): reads/search auto-approve while writes, deletes & commands require diff approval; Strict ('manual-all'): confirm read tools too."
+        },
+        "hellogemini.showWelcomeOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the HelloGemini Studio Welcome & Onboarding page on clean startup."
         }
       }
     },

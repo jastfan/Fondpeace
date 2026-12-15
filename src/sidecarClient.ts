@@ -33,6 +33,7 @@ export interface SidecarHealth {
   settings?: Record<string, unknown>;
   usage?: Record<string, unknown>;
   token_usage?: TokenUsageSummary;
+  rules_files?: string[];
 }
 
 export interface ProviderStatus {
