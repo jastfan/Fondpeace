@@ -72,8 +72,10 @@ export interface SessionSummary {
   active: boolean;
 }
 
-const SESSIONS_KEY = "hellogemini.sessions.v1";
-const ACTIVE_SESSION_KEY = "hellogemini.activeSessionId.v1";
+const SESSIONS_KEY = "fondpeace.sessions.v1";
+const ACTIVE_SESSION_KEY = "fondpeace.activeSessionId.v1";
+const LEGACY_SESSIONS_KEY = "hellogemini.sessions.v1";
+const LEGACY_ACTIVE_SESSION_KEY = "hellogemini.activeSessionId.v1";
 const MAX_SESSIONS = 20;
 const MAX_ITEMS = 150;
 const MAX_HISTORY_TURNS = 40;
@@ -137,9 +139,12 @@ export class SessionStore {
     defaultProvider: string,
     defaultMode: AgentMode
   ) {
-    const rawList = this.storage.get<SavedSession[]>(SESSIONS_KEY, []);
+    const rawPrimary = this.storage.get<SavedSession[]>(SESSIONS_KEY);
+    const rawList = Array.isArray(rawPrimary) && rawPrimary.length > 0
+      ? rawPrimary
+      : this.storage.get<SavedSession[]>(LEGACY_SESSIONS_KEY, []);
     this.sessions = Array.isArray(rawList) ? rawList.map(sanitizeLoadedSession) : [];
-    const savedActive = this.storage.get<string>(ACTIVE_SESSION_KEY, "");
+    const savedActive = this.storage.get<string>(ACTIVE_SESSION_KEY) || this.storage.get<string>(LEGACY_ACTIVE_SESSION_KEY, "");
     const match = this.sessions.find((s) => s.id === savedActive);
     if (match) {
       this.activeId = match.id;

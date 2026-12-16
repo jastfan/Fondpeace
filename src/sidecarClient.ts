@@ -20,7 +20,7 @@ export const FEATURE_FLAG_KEYS = [
 ] as const;
 
 export function readFeatureFlags(): Record<string, boolean> {
-  const cfg = vscode.workspace.getConfiguration("hellogemini");
+  const cfg = vscode.workspace.getConfiguration("fondpeace");
   const out: Record<string, boolean> = {};
   for (const k of FEATURE_FLAG_KEYS) {
     out[k] = Boolean(cfg.get<boolean>(`features.${k}`, true));
@@ -102,7 +102,7 @@ function findFreePort(): Promise<number> {
 }
 
 function getPythonCommand(): string {
-  const configured = vscode.workspace.getConfiguration("hellogemini").get<string>("pythonPath", "").trim();
+  const configured = vscode.workspace.getConfiguration("fondpeace").get<string>("pythonPath", "").trim();
   if (configured) return configured;
   return process.platform === "win32" ? "python" : "python3";
 }
@@ -176,6 +176,11 @@ export class SidecarClient extends vscode.Disposable {
       ...process.env,
       ...secretEnv,
       PYTHONUNBUFFERED: "1",
+      FONDPEACE_STATE_DIR: stateDir,
+      FONDPEACE_EXTENSION_ROOT: this.context.extensionPath,
+      FONDPEACE_NO_DOTENV: "1",
+      FONDPEACE_NO_DOTENV_WRITE: "1",
+      FONDPEACE_VSCODE_TOOLS: "1",
       HELLOGEMINI_STATE_DIR: stateDir,
       HELLOGEMINI_EXTENSION_ROOT: this.context.extensionPath,
       HELLOGEMINI_NO_DOTENV: "1",

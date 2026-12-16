@@ -23,7 +23,7 @@ interface ActiveEditorSummary {
 }
 
 export class ChatViewProvider implements vscode.WebviewViewProvider {
-  public static readonly viewId = "hellogemini.chatView";
+  public static readonly viewId = "fondpeace.chatView";
   private view?: vscode.WebviewView;
   private workspacePanel?: vscode.WebviewPanel;
   private selectedProvider: string;
@@ -36,7 +36,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private cachedCostUsd = 0;
   private cachedRulesFiles: string[] = [];
   private selDebounce?: NodeJS.Timeout;
-  private readonly favStorageKey = "hellogemini.favoriteModels.v1";
+  private readonly favStorageKey = "fondpeace.favoriteModels.v1";
   private readonly globalState: vscode.Memento;
   private readonly improveHistoryPath: string;
   private readonly onStateChangedEmitter = new vscode.EventEmitter<{
@@ -61,7 +61,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.globalState = context.globalState;
     fs.mkdirSync(context.globalStorageUri.fsPath, { recursive: true });
     this.improveHistoryPath = path.join(context.globalStorageUri.fsPath, "suggestion_history.json");
-    const cfg = vscode.workspace.getConfiguration("hellogemini");
+    const cfg = vscode.workspace.getConfiguration("fondpeace");
     this.selectedProvider = cfg.get<string>("defaultProvider", "lmstudio") || "lmstudio";
     const m = cfg.get<string>("defaultMode", "agent");
     this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
@@ -208,7 +208,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     approvalPolicy: string;
     rulesFiles: string[];
   } {
-    const approvalPolicy = vscode.workspace.getConfiguration("hellogemini").get<string>("approvalPolicy", "manual-writes") || "manual-writes";
+    const approvalPolicy = vscode.workspace.getConfiguration("fondpeace").get<string>("approvalPolicy", "manual-writes") || "manual-writes";
     return {
       mode: this.selectedMode,
       role: this.selectedRole,
@@ -249,8 +249,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       return;
     }
     const panel = vscode.window.createWebviewPanel(
-      "hellogemini.agentWorkspace",
-      "HelloGemini: Agent Workspace",
+      "fondpeace.agentWorkspace",
+      "FondPeace: Agent Workspace",
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );
@@ -291,18 +291,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       { label: "Role: Coder", description: "Autonomous coder & minimal diffs", kindType: "role", value: "coder" },
       { label: "Role: Architect (RO)", description: "Read-only system architecture & boundaries", kindType: "role", value: "architect" },
       { label: "Role: Debugger", description: "Diagnostics & root-cause bug fixer", kindType: "role", value: "debugger" },
-      { label: "Role: Reviewer (RO)", description: "Read-only diff/code/security reviewer", kindType: "role", value: "reviewer" },
+      { label: "Role: Refactorer", description: "Clean-code refactor & helper extraction", kindType: "role", value: "refactorer" },
       { label: "Role: Tester", description: "Targeted unit & integration test engineer", kindType: "role", value: "tester" },
+      { label: "Role: Reviewer (RO)", description: "Read-only diff/code/security reviewer", kindType: "role", value: "reviewer" },
+      { label: "Role: Security Auditor (RO)", description: "Read-only secrets, injection & path safety audit", kindType: "role", value: "security" },
       { label: "Role: Researcher (RO)", description: "Read-only codebase researcher", kindType: "role", value: "researcher" },
+      { label: "Role: Planner (RO)", description: "Read-only step-by-step roadmap planner", kindType: "role", value: "planner" },
+      { label: "Role: Self-Improver", description: "Audit logs & propose approval-only .fondpeace/rules.md", kindType: "role", value: "improver" },
     ];
-    const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Select HelloGemini Agent Mode or Specialist Role" });
+    const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Select FondPeace Agent Mode or Specialist Role" });
     if (!picked) return;
     if (picked.kindType === "mode") {
       this.selectedMode = picked.value as AgentMode;
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
     } else {
       this.selectedRole = normalizeRole(picked.value);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
     }
     this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
     try {
@@ -354,7 +358,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedProvider = picked.provider;
       this.selectedModel = picked.model || "auto";
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", this.selectedProvider, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultProvider", this.selectedProvider, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { provider: this.selectedProvider });
       } catch {
@@ -365,6 +369,25 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  async launchRole(role: string, starterPrompt?: string): Promise<void> {
+    this.selectedRole = normalizeRole(role);
+    this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
+    await vscode.workspace.getConfiguration("fondpeace").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
+    try {
+      await this.sidecar.request("POST", "/api/settings", { role: this.selectedRole });
+    } catch {
+      // Ignore offline
+    }
+    this.emitStateChanged();
+    await this.openPanel();
+    await this.refreshHydration();
+    this.post({
+      type: "roleLaunchReady",
+      role: this.selectedRole,
+      starter: starterPrompt || "",
+    });
+  }
+
   async openPanel(): Promise<void> {
     try {
       await vscode.commands.executeCommand("workbench.action.focusAuxiliaryBar");
@@ -372,9 +395,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       // Ignore if host version lacks auxiliary bar command
     }
     try {
-      await vscode.commands.executeCommand("hellogemini.chatView.focus");
+      await vscode.commands.executeCommand("fondpeace.chatView.focus");
     } catch {
-      await vscode.commands.executeCommand("workbench.view.extension.hellogemini-chat");
+      await vscode.commands.executeCommand("workbench.view.extension.fondpeace-chat");
     }
   }
 
@@ -738,10 +761,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         pendingDiffs: this.diffManager.listPending(),
         rulesFiles: this.cachedRulesFiles,
         favorites: this.getFavorites(),
-        inlineCompletions: vscode.workspace.getConfiguration("hellogemini").get<boolean>("inlineCompletions", true),
-        nativeTools: vscode.workspace.getConfiguration("hellogemini").get<boolean>("nativeTools", false),
-        approvalPolicy: vscode.workspace.getConfiguration("hellogemini").get<string>("approvalPolicy", "manual-writes"),
-        activeTheme: vscode.workspace.getConfiguration("workbench").get<string>("colorTheme", "HelloGemini Dark"),
+        inlineCompletions: vscode.workspace.getConfiguration("fondpeace").get<boolean>("inlineCompletions", true),
+        nativeTools: vscode.workspace.getConfiguration("fondpeace").get<boolean>("nativeTools", false),
+        approvalPolicy: vscode.workspace.getConfiguration("fondpeace").get<string>("approvalPolicy", "manual-writes"),
+        activeTheme: vscode.workspace.getConfiguration("workbench").get<string>("colorTheme", "FondPeace Dark"),
         workspaceTrusted: vscode.workspace.isTrusted,
         activeEditor,
         mode: this.selectedMode,
@@ -809,7 +832,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         )
         .slice(0, 3)
         .map((im) => ({ mime: im.mime, data_b64: im.data_b64 }));
-      const nativeTools = vscode.workspace.getConfiguration("hellogemini").get<boolean>("nativeTools", false);
+      const nativeTools = vscode.workspace.getConfiguration("fondpeace").get<boolean>("nativeTools", false);
       this.activeTaskRunning = true;
       try {
         await this.sidecar.request("POST", "/api/task", {
@@ -942,7 +965,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const m = String(msg.mode || "agent").trim().toLowerCase();
       this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultMode", this.selectedMode, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { mode: this.selectedMode });
       } catch {
@@ -955,7 +978,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (t === "selectRole") {
       this.selectedRole = normalizeRole(String(msg.role || "coder"));
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultRole", this.selectedRole, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { role: this.selectedRole });
       } catch {
@@ -970,7 +993,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedProvider = provider;
       this.selectedModel = "auto";
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultProvider", provider, vscode.ConfigurationTarget.Global);
       const needsSync = provider === "lmstudio" || provider === "ollama" || provider === "openrouter" || provider === "custom";
       if (needsSync && !this.activeTaskRunning) {
         this.post({ type: "providerSyncState", syncing: true, provider });
@@ -1021,7 +1044,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     if (t === "saveEndpoints") {
       this.post({ type: "providerSyncState", syncing: true, provider: "custom" });
       try {
-        const cfg = vscode.workspace.getConfiguration("hellogemini");
+        const cfg = vscode.workspace.getConfiguration("fondpeace");
         await cfg.update("openrouterBaseUrl", String(msg.openrouterBaseUrl || "https://openrouter.ai/api/v1"), vscode.ConfigurationTarget.Global);
         await cfg.update("lmstudioBaseUrl", String(msg.lmstudioBaseUrl || "http://localhost:1234"), vscode.ConfigurationTarget.Global);
         await cfg.update("ollamaBaseUrl", String(msg.ollamaBaseUrl || "http://localhost:11434"), vscode.ConfigurationTarget.Global);
@@ -1147,7 +1170,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedProvider = backend;
       this.selectedModel = modelId;
       this.store.updateActivePreferences(this.selectedMode, this.selectedProvider, this.selectedModel, this.selectedRole);
-      await vscode.workspace.getConfiguration("hellogemini").update("defaultProvider", backend, vscode.ConfigurationTarget.Global);
+      await vscode.workspace.getConfiguration("fondpeace").update("defaultProvider", backend, vscode.ConfigurationTarget.Global);
       try {
         await this.sidecar.request("POST", "/api/settings", { provider: backend, pin_model: modelId });
         await this.sidecar.request("POST", "/api/providers/sync", { provider: backend }, 5000);
@@ -1329,7 +1352,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "toggleInlineCompletions") {
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       const cur = cfg.get<boolean>("inlineCompletions", true);
       await cfg.update("inlineCompletions", !cur, vscode.ConfigurationTarget.Global);
       this.post({ type: "inlineCompletionsState", enabled: !cur });
@@ -1337,7 +1360,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "toggleNativeTools") {
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       const cur = cfg.get<boolean>("nativeTools", false);
       await cfg.update("nativeTools", !cur, vscode.ConfigurationTarget.Global);
       try {
@@ -1395,7 +1418,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const coderPrompt = `Implement the following verified plan/proposal accurately with minimal edits and verify before done:\n\n${planText}`;
       this.store.recordUserPrompt(coderPrompt.slice(0, 400), "agent", this.selectedProvider, this.selectedModel, "coder");
       try {
-        const nativeTools = vscode.workspace.getConfiguration("hellogemini").get<boolean>("nativeTools", false);
+        const nativeTools = vscode.workspace.getConfiguration("fondpeace").get<boolean>("nativeTools", false);
         await this.sidecar.request("POST", "/api/task", {
           task: coderPrompt,
           mode: "agent",
@@ -1588,7 +1611,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       const content = String(msg.content || "").trim();
       if (!key || !content) return;
       const choice = await vscode.window.showInformationMessage(
-        `Save persistent HelloGemini memory '${key}'?`,
+        `Save persistent FondPeace memory '${key}'?`,
         { modal: true, detail: content },
         "Save Memory"
       );
@@ -1630,7 +1653,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         }, 8000);
         const polMap: Record<string, string> = { "ask-every": "manual-all", "auto-safe": "auto-safe", "auto-read": "manual-writes" };
         const pol = polMap[modeVal] || "manual-writes";
-        await vscode.workspace.getConfiguration("hellogemini").update("approvalPolicy", pol, vscode.ConfigurationTarget.Global);
+        await vscode.workspace.getConfiguration("fondpeace").update("approvalPolicy", pol, vscode.ConfigurationTarget.Global);
         this.post({ type: "hooksResult", data });
         await this.refreshHydration();
       } catch (err) {
@@ -1751,22 +1774,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "openWelcome") {
-      await vscode.commands.executeCommand("hellogemini.openWelcome");
+      await vscode.commands.executeCommand("fondpeace.openWelcome");
       return;
     }
 
     if (t === "openShortcuts") {
-      await vscode.commands.executeCommand("hellogemini.openShortcuts");
+      await vscode.commands.executeCommand("fondpeace.openShortcuts");
       return;
     }
 
     if (t === "openSettingsCenter") {
-      await vscode.commands.executeCommand("hellogemini.openSettingsCenter");
+      await vscode.commands.executeCommand("fondpeace.openSettingsCenter");
       return;
     }
 
     if (t === "switchTheme") {
-      await vscode.commands.executeCommand("hellogemini.switchTheme");
+      await vscode.commands.executeCommand("fondpeace.switchTheme");
       return;
     }
 

@@ -8,7 +8,7 @@ import subprocess
 import time
 
 
-RULE_NAMES = (".hellogemini/rules.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules")
+RULE_NAMES = (".fondpeace/rules.md", ".hellogemini/rules.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules", ".clinerules")
 
 BUILTIN_COMMANDS = [
     {"name": "/review", "description": "Senior code review on staged/unstaged changes", "mode": "plan", "template": "Review current git changes & modified files using @diff for bugs, regressions, security risks, and missing tests. {{input}}"},
@@ -17,7 +17,7 @@ BUILTIN_COMMANDS = [
     {"name": "/welcome", "description": "Open Welcome & Onboarding", "ui_action": "openWelcome"},
     {"name": "/shortcuts", "description": "Open Keyboard Shortcuts Cheat Sheet", "ui_action": "openShortcuts"},
     {"name": "/theme", "description": "Toggle or pick color theme", "ui_action": "openControl"},
-    {"name": "/rules", "description": "Open or create .hellogemini/rules.md", "ui_action": "openRules"},
+    {"name": "/rules", "description": "Open or create .fondpeace/rules.md", "ui_action": "openRules"},
     {"name": "/team", "description": "Run multi-agent specialist pipeline (Architect -> Coder -> Reviewer -> Tester)", "mode": "team"},
     {"name": "/plan", "description": "Switch to read-only Plan mode for this prompt", "mode": "plan"},
     {"name": "/compact", "description": "Summarize & compact conversation context", "ui_action": "compact"},
@@ -45,7 +45,7 @@ def load_scoped_rules(root, active_rel=""):
     base = os.path.realpath(root)
     chain = ["."]
     if active_rel:
-        clean_dir = os.path.dirname(str(active_rel).replace("\\", "/").lstrip("./"))
+        clean_dir = os.path.dirname(re.sub(r"^(?:\./)+", "", str(active_rel).replace("\\", "/")).lstrip("/"))
         cur = ""
         for part in [p for p in clean_dir.split("/") if p and p != "."]:
             cur = f"{cur}/{part}" if cur else part
@@ -123,10 +123,10 @@ def format_memories_context(state_dir):
 
 
 def list_commands(root, state_dir=None):
-    """Return built-ins + custom .hellogemini/commands/*.md + global commands."""
+    """Return built-ins + custom .fondpeace/commands/*.md + legacy .hellogemini/commands + global commands."""
     cmds = [dict(c) for c in BUILTIN_COMMANDS]
     seen = {c["name"] for c in cmds}
-    dirs = [os.path.join(root, ".hellogemini", "commands")]
+    dirs = [os.path.join(root, ".fondpeace", "commands"), os.path.join(root, ".hellogemini", "commands")]
     if state_dir:
         dirs.append(os.path.join(state_dir, "commands"))
     for d in dirs:
@@ -186,7 +186,11 @@ DEFAULT_HOOKS = {
 
 
 def load_hooks_config(root):
-    fp = os.path.join(root, ".hellogemini", "hooks.json")
+    fp = os.path.join(root, ".fondpeace", "hooks.json")
+    if not os.path.isfile(fp):
+        legacy_fp = os.path.join(root, ".hellogemini", "hooks.json")
+        if os.path.isfile(legacy_fp):
+            fp = legacy_fp
     cfg = dict(DEFAULT_HOOKS)
     cfg["pre_edit"] = list(DEFAULT_HOOKS["pre_edit"])
     cfg["post_edit"] = list(DEFAULT_HOOKS["post_edit"])
@@ -209,7 +213,7 @@ def load_hooks_config(root):
 
 
 def save_hooks_config(root, new_cfg):
-    fp = os.path.join(root, ".hellogemini", "hooks.json")
+    fp = os.path.join(root, ".fondpeace", "hooks.json")
     os.makedirs(os.path.dirname(fp), exist_ok=True)
     cur = load_hooks_config(root)
     if new_cfg.get("approval_mode") in ("ask-every", "auto-read", "auto-safe"):
@@ -262,7 +266,7 @@ def run_edit_hooks(stage, rel_path, root, untrusted=False, blocked_fn=None):
         cmd = raw_cmd.replace("{file}", f'"{safe_rel}"')
         if blocked_fn and blocked_fn(cmd):
             return {"ok": False, "vetoed": True, "logs": logs + [f"BLOCKED {stage} hook by safety policy: {cmd}"]}
-        hook_env = {**os.environ, "HELLOGEMINI_HOOK_FILE": rel_path}
+        hook_env = {**os.environ, "FONDPEACE_HOOK_FILE": rel_path, "HELLOGEMINI_HOOK_FILE": rel_path}
         r = subprocess.run(cmd, shell=True, cwd=root, env=hook_env, capture_output=True, text=True, errors="replace", timeout=30)
         out = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()[:600]
         logs.append(f"[{stage}] `{cmd}` -> exit {r.returncode}" + (f"\n{out}" if out else ""))

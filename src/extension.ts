@@ -4,7 +4,8 @@ import { ChatViewProvider } from "./chatViewProvider";
 import { CheckpointManager } from "./checkpointStore";
 import { DIFF_SCHEME, DiffManager } from "./diffManager";
 import { runInlineEdit } from "./inlineEdit";
-import { HelloGeminiInlineCompletionProvider } from "./inlineCompletion";
+import { FondPeaceInlineCompletionProvider } from "./inlineCompletion";
+import { LauncherViewProvider } from "./launcherViewProvider";
 import { NextEditProvider } from "./nextEditProvider";
 import { SecretManager } from "./secrets";
 import { readFeatureFlags, resolveSidecarScript, SidecarClient } from "./sidecarClient";
@@ -15,8 +16,8 @@ import { VscodeToolHost } from "./vscodeTools";
 let sidecarRef: SidecarClient | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const output = vscode.window.createOutputChannel("HelloGemini Agent");
-  output.appendLine(`[ext] Activating hellogemini-agent (sidecar path: ${resolveSidecarScript()})`);
+  const output = vscode.window.createOutputChannel("FondPeace Agent");
+  output.appendLine(`[ext] Activating fondpeace-agent (sidecar path: ${resolveSidecarScript()})`);
 
   const secretManager = new SecretManager(context.secrets);
   const sidecar = new SidecarClient(context, secretManager, output);
@@ -34,12 +35,46 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const chatProvider = new ChatViewProvider(context, secretManager, sidecar, toolHost, diffManager, checkpoints);
   const nextEditProvider = new NextEditProvider(sidecar, () => chatProvider.getSelectedProviderAndModel(), output);
   const statusBar = new StatusBarManager();
+  let lastSidecarStatus = "starting";
+  let lastSidecarPort: number | undefined;
+  const getLauncherState = () => {
+    const snap = chatProvider.getStateSnapshot();
+    const cfgNow = vscode.workspace.getConfiguration("fondpeace");
+    return {
+      mode: snap.mode,
+      role: snap.role,
+      provider: snap.provider,
+      model: snap.model,
+      sidecarStatus: lastSidecarStatus,
+      port: lastSidecarPort,
+      trusted: vscode.workspace.isTrusted,
+      inlineCompletions: cfgNow.get<boolean>("inlineCompletions", true),
+      nativeTools: cfgNow.get<boolean>("nativeTools", false),
+    };
+  };
+  const launcherProvider = new LauncherViewProvider(getLauncherState, async (action, payload) => {
+    if (action === "openChat") {
+      await vscode.commands.executeCommand("fondpeace.openChat");
+    } else if (action === "openAgentWorkspace") {
+      await vscode.commands.executeCommand("fondpeace.openAgentWorkspace");
+    } else if (action === "openModelHub") {
+      await vscode.commands.executeCommand("fondpeace.openModelHub");
+    } else if (action === "setApiKey") {
+      await vscode.commands.executeCommand("fondpeace.setApiKey");
+    } else if (action === "openSettingsCenter") {
+      await vscode.commands.executeCommand("fondpeace.openSettingsCenter");
+    } else if (action === "openExtensionListing") {
+      await vscode.commands.executeCommand("fondpeace.openExtensionListing");
+    } else if (action === "launchRole") {
+      await chatProvider.launchRole(String(payload?.role || "coder"), String(payload?.starter || ""));
+    }
+  });
   const studioPanels = new StudioPanels(
     secretManager,
     async () => {
       const snap = chatProvider.getStateSnapshot();
       const keyStatus = await secretManager.getKeyStatusForUi();
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       const wbCfg = vscode.workspace.getConfiguration("workbench");
       return {
         mode: snap.mode,
@@ -50,7 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         nativeTools: cfg.get<boolean>("nativeTools", false),
         approvalPolicy: snap.approvalPolicy,
         showWelcomeOnStartup: cfg.get<boolean>("showWelcomeOnStartup", true),
-        theme: wbCfg.get<string>("colorTheme", "HelloGemini Dark") || "HelloGemini Dark",
+        theme: wbCfg.get<string>("colorTheme", "FondPeace Dark") || "FondPeace Dark",
         trusted: vscode.workspace.isTrusted,
         hasFolder: Boolean(vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0),
         hasAnyKeyOrLocal: keyStatus.some((k) => k.set) || snap.provider === "ollama" || snap.provider === "lmstudio",
@@ -67,11 +102,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     },
     async (action, payload) => {
       if (action === "toggleApprovalPolicy") {
-        await vscode.commands.executeCommand("hellogemini.toggleApprovalMode");
+        await vscode.commands.executeCommand("fondpeace.toggleApprovalMode");
       } else if (action === "setApprovalPolicy" && payload?.policy) {
         const pol = String(payload.policy);
         if (["manual-writes", "auto-safe", "manual-all"].includes(pol)) {
-          await vscode.workspace.getConfiguration("hellogemini").update("approvalPolicy", pol, vscode.ConfigurationTarget.Global);
+          await vscode.workspace.getConfiguration("fondpeace").update("approvalPolicy", pol, vscode.ConfigurationTarget.Global);
           statusBar.update({ approvalPolicy: pol });
           if (vscode.workspace.isTrusted && sidecar.getPort()) {
             const hMode = pol === "manual-all" ? "ask-every" : (pol === "auto-safe" ? "auto-safe" : "auto-read");
@@ -81,7 +116,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         }
       } else if (action === "toggleFeature" && payload?.feature) {
         const key = String(payload.feature);
-        const cfg = vscode.workspace.getConfiguration("hellogemini");
+        const cfg = vscode.workspace.getConfiguration("fondpeace");
         const cur = cfg.get<boolean>(`features.${key}`, true);
         await cfg.update(`features.${key}`, !cur, vscode.ConfigurationTarget.Global);
         if (sidecar.getPort()) {
@@ -89,9 +124,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         }
         await chatProvider.refreshHydration();
       } else if (action === "toggleInlineCompletions") {
-        await vscode.commands.executeCommand("hellogemini.toggleInlineCompletions");
+        await vscode.commands.executeCommand("fondpeace.toggleInlineCompletions");
       } else if (action === "toggleNativeTools") {
-        const cfg = vscode.workspace.getConfiguration("hellogemini");
+        const cfg = vscode.workspace.getConfiguration("fondpeace");
         const cur = cfg.get<boolean>("nativeTools", false);
         await cfg.update("nativeTools", !cur, vscode.ConfigurationTarget.Global);
         await chatProvider.refreshHydration();
@@ -107,54 +142,71 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBar,
     studioPanels,
     vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffManager),
+    vscode.window.registerWebviewViewProvider(LauncherViewProvider.viewId, launcherProvider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewId, chatProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.languages.registerInlineCompletionItemProvider(
       { pattern: "**" },
-      new HelloGeminiInlineCompletionProvider(sidecar, () => chatProvider.getSelectedProviderAndModel())
+      new FondPeaceInlineCompletionProvider(sidecar, () => chatProvider.getSelectedProviderAndModel())
     )
   );
 
   statusBar.update(chatProvider.getStateSnapshot());
   chatProvider.onStateChanged((snap) => {
     statusBar.update(snap);
+    launcherProvider.refresh();
     void studioPanels.refreshOpenPanels();
   });
 
   sidecar.onStatusChanged((st) => {
+    lastSidecarStatus = st.status;
+    lastSidecarPort = st.port;
     statusBar.update({
       sidecarStatus: st.status,
       port: st.port,
       pid: st.pid,
     });
+    launcherProvider.refresh();
   });
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("hellogemini.openChat", () => chatProvider.openPanel()),
-    vscode.commands.registerCommand("hellogemini.openAgentWorkspace", () => chatProvider.openAgentWorkspace()),
-    vscode.commands.registerCommand("hellogemini.openModelHub", () => chatProvider.openModelHub()),
-    vscode.commands.registerCommand("hellogemini.openWelcome", () => studioPanels.openWelcome()),
-    vscode.commands.registerCommand("hellogemini.openShortcuts", () => studioPanels.openShortcuts()),
-    vscode.commands.registerCommand("hellogemini.openSettingsCenter", () => studioPanels.openSettingsCenter()),
-    vscode.commands.registerCommand("hellogemini.selectModelQuick", () => chatProvider.selectModelQuickPick()),
-    vscode.commands.registerCommand("hellogemini.selectModeQuick", () => chatProvider.selectModeAndRoleQuickPick()),
-    vscode.commands.registerCommand("hellogemini.switchTheme", async () => {
+    vscode.commands.registerCommand("fondpeace.openChat", () => chatProvider.openPanel()),
+    vscode.commands.registerCommand("fondpeace.openExtensionListing", async () => {
+      try {
+        await vscode.commands.executeCommand("workbench.extensions.search", "@builtin fondpeace");
+      } catch {
+        await vscode.commands.executeCommand("workbench.view.extensions");
+      }
+    }),
+    vscode.commands.registerCommand("fondpeace.launchRole", (role?: string, starter?: string) =>
+      chatProvider.launchRole(String(role || "coder"), typeof starter === "string" ? starter : undefined)
+    ),
+    vscode.commands.registerCommand("fondpeace.openAgentWorkspace", () => chatProvider.openAgentWorkspace()),
+    vscode.commands.registerCommand("fondpeace.openModelHub", () => chatProvider.openModelHub()),
+    vscode.commands.registerCommand("fondpeace.openWelcome", () => studioPanels.openWelcome()),
+    vscode.commands.registerCommand("fondpeace.openShortcuts", () => studioPanels.openShortcuts()),
+    vscode.commands.registerCommand("fondpeace.openSettingsCenter", () => studioPanels.openSettingsCenter()),
+    vscode.commands.registerCommand("fondpeace.selectModelQuick", () => chatProvider.selectModelQuickPick()),
+    vscode.commands.registerCommand("fondpeace.selectModeQuick", () => chatProvider.selectModeAndRoleQuickPick()),
+    vscode.commands.registerCommand("fondpeace.switchTheme", async () => {
       const picked = await vscode.window.showQuickPick(
         [
-          { label: "HelloGemini Dark", description: "Default deep slate & electric cyan palette" },
-          { label: "HelloGemini Light", description: "Crisp light surface & royal blue palette" },
-          { label: "HelloGemini High Contrast", description: "OLED black high-contrast accessibility theme" },
+          { label: "FondPeace Dark", description: "Default deep slate & electric cyan palette" },
+          { label: "FondPeace Light", description: "Crisp light surface & royal blue palette" },
+          { label: "FondPeace High Contrast", description: "OLED black high-contrast accessibility theme" },
         ],
-        { placeHolder: "Select HelloGemini Studio Color Theme" }
+        { placeHolder: "Select FondPeace Studio Color Theme" }
       );
       if (picked) {
         await vscode.workspace.getConfiguration("workbench").update("colorTheme", picked.label, vscode.ConfigurationTarget.Global);
         void studioPanels.refreshOpenPanels();
       }
     }),
-    vscode.commands.registerCommand("hellogemini.toggleApprovalMode", async () => {
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+    vscode.commands.registerCommand("fondpeace.toggleApprovalMode", async () => {
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       const cur = cfg.get<string>("approvalPolicy", "manual-writes");
       const order = ["manual-writes", "auto-safe", "manual-all"];
       const next = order[(order.indexOf(cur) + 1) % order.length];
@@ -168,43 +220,43 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await chatProvider.refreshHydration();
       vscode.window.showInformationMessage(
         next === "manual-all"
-          ? "HelloGemini Approvals: Strict (confirm reads, writes & commands)."
+          ? "FondPeace Approvals: Strict (confirm reads, writes & commands)."
           : next === "auto-safe"
-            ? "HelloGemini Approvals: Auto-Safe (allowlisted safe commands auto-run; writes manual diff)."
-            : "HelloGemini Approvals: Guarded (reads auto; writes, deletes & commands manual diff)."
+            ? "FondPeace Approvals: Auto-Safe (allowlisted safe commands auto-run; writes manual diff)."
+            : "FondPeace Approvals: Guarded (reads auto; writes, deletes & commands manual diff)."
       );
     }),
-    vscode.commands.registerCommand("hellogemini.acceptNextEdit", () => nextEditProvider.jumpAndApply()),
-    vscode.commands.registerCommand("hellogemini.newChat", () => chatProvider.newChat()),
-    vscode.commands.registerCommand("hellogemini.showLogs", () => output.show(true)),
-    vscode.commands.registerCommand("hellogemini.inlineEdit", () =>
+    vscode.commands.registerCommand("fondpeace.acceptNextEdit", () => nextEditProvider.jumpAndApply()),
+    vscode.commands.registerCommand("fondpeace.newChat", () => chatProvider.newChat()),
+    vscode.commands.registerCommand("fondpeace.showLogs", () => output.show(true)),
+    vscode.commands.registerCommand("fondpeace.inlineEdit", () =>
       runInlineEdit(sidecar, diffManager, toolHost, () => chatProvider.getSelectedProviderAndModel(), checkpoints)
     ),
-    vscode.commands.registerCommand("hellogemini.applyDiff", (uri?: vscode.Uri) => diffManager.applyDiff(uri)),
-    vscode.commands.registerCommand("hellogemini.rejectDiff", (uri?: vscode.Uri) => diffManager.rejectDiff(uri)),
-    vscode.commands.registerCommand("hellogemini.undoLastAgentEdit", () => chatProvider.undoLastAgentChange()),
-    vscode.commands.registerCommand("hellogemini.compactContext", () => chatProvider.compactContext()),
-    vscode.commands.registerCommand("hellogemini.toggleInlineCompletions", async () => {
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+    vscode.commands.registerCommand("fondpeace.applyDiff", (uri?: vscode.Uri) => diffManager.applyDiff(uri)),
+    vscode.commands.registerCommand("fondpeace.rejectDiff", (uri?: vscode.Uri) => diffManager.rejectDiff(uri)),
+    vscode.commands.registerCommand("fondpeace.undoLastAgentEdit", () => chatProvider.undoLastAgentChange()),
+    vscode.commands.registerCommand("fondpeace.compactContext", () => chatProvider.compactContext()),
+    vscode.commands.registerCommand("fondpeace.toggleInlineCompletions", async () => {
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       const cur = cfg.get<boolean>("inlineCompletions", true);
       await cfg.update("inlineCompletions", !cur, vscode.ConfigurationTarget.Global);
-      vscode.window.showInformationMessage(`HelloGemini Tab Autocomplete: ${!cur ? "Enabled" : "Disabled"}`);
+      vscode.window.showInformationMessage(`FondPeace Tab Autocomplete: ${!cur ? "Enabled" : "Disabled"}`);
     }),
-    vscode.commands.registerCommand("hellogemini.setApiKey", async () => {
+    vscode.commands.registerCommand("fondpeace.setApiKey", async () => {
       const changed = await secretManager.promptAndSetKey();
       if (changed) {
         try {
           await sidecar.pushRuntimeEnv();
           await chatProvider.refreshHydration();
-          vscode.window.showInformationMessage("HelloGemini API key updated in SecretStorage.");
+          vscode.window.showInformationMessage("FondPeace API key updated in SecretStorage.");
         } catch (err) {
           vscode.window.showErrorMessage(`Sidecar update failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
     }),
-    vscode.commands.registerCommand("hellogemini.clearApiKeys", async () => {
+    vscode.commands.registerCommand("fondpeace.clearApiKeys", async () => {
       const confirm = await vscode.window.showWarningMessage(
-        "Remove all HelloGemini API keys from Studio SecretStorage?",
+        "Remove all FondPeace API keys from Studio SecretStorage?",
         { modal: true },
         "Clear Keys"
       );
@@ -216,13 +268,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       } catch {
         // Ignore if sidecar not started yet
       }
-      vscode.window.showInformationMessage("Cleared HelloGemini API keys from SecretStorage.");
+      vscode.window.showInformationMessage("Cleared FondPeace API keys from SecretStorage.");
     }),
-    vscode.commands.registerCommand("hellogemini.restartSidecar", async () => {
+    vscode.commands.registerCommand("fondpeace.restartSidecar", async () => {
       try {
         const port = await sidecar.restart();
         await chatProvider.refreshHydration();
-        vscode.window.showInformationMessage(`HelloGemini Python sidecar restarted on 127.0.0.1:${port}`);
+        vscode.window.showInformationMessage(`FondPeace Python sidecar restarted on 127.0.0.1:${port}`);
       } catch (err) {
         vscode.window.showErrorMessage(`Restart failed: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -242,19 +294,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (e.affectsConfiguration("workbench.colorTheme")) {
         void studioPanels.refreshOpenPanels();
       }
-      if (e.affectsConfiguration("hellogemini")) {
+      if (e.affectsConfiguration("fondpeace")) {
         statusBar.update(chatProvider.getStateSnapshot());
+        launcherProvider.refresh();
         void studioPanels.refreshOpenPanels();
-        if (e.affectsConfiguration("hellogemini.features") && sidecar.getPort()) {
+        if (e.affectsConfiguration("fondpeace.features") && sidecar.getPort()) {
           void sidecar.request("POST", "/api/settings", { features: readFeatureFlags() }).catch(() => {});
         }
         const runtimeKeys = [
-          "hellogemini.openrouterBaseUrl",
-          "hellogemini.lmstudioBaseUrl",
-          "hellogemini.ollamaBaseUrl",
-          "hellogemini.customBaseUrl",
-          "hellogemini.customModel",
-          "hellogemini.pythonPath",
+          "fondpeace.openrouterBaseUrl",
+          "fondpeace.lmstudioBaseUrl",
+          "fondpeace.ollamaBaseUrl",
+          "fondpeace.customBaseUrl",
+          "fondpeace.customModel",
+          "fondpeace.pythonPath",
         ];
         if (runtimeKeys.some((k) => e.affectsConfiguration(k))) {
           void sidecar.pushRuntimeEnv().then(() => chatProvider.refreshProvidersOnly()).catch(() => {});
@@ -267,14 +320,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     output.appendLine(`[ext] Initial sidecar start failed: ${err instanceof Error ? err.message : String(err)}`);
   });
 
-  const cfg = vscode.workspace.getConfiguration("hellogemini");
+  const cfg = vscode.workspace.getConfiguration("fondpeace");
   const showWelcomeOnStartup = cfg.get<boolean>("showWelcomeOnStartup", true);
-  if (!context.globalState.get<boolean>("hellogemini.openedDefaultSidebar")) {
-    await context.globalState.update("hellogemini.openedDefaultSidebar", true);
+  if (!context.globalState.get<boolean>("fondpeace.openedDefaultSidebar")) {
+    await context.globalState.update("fondpeace.openedDefaultSidebar", true);
     setTimeout(() => {
       void chatProvider.openPanel();
       if (showWelcomeOnStartup && (!vscode.workspace.workspaceFolders || !vscode.workspace.workspaceFolders.length)) {
-        output.appendLine("[ext] Launching HelloGemini Welcome & Onboarding tab");
+        output.appendLine("[ext] Launching FondPeace Welcome & Onboarding tab");
         void studioPanels.openWelcome().catch((err) => {
           output.appendLine(`[ext] openWelcome error: ${err instanceof Error ? err.message : String(err)}`);
         });

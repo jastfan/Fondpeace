@@ -10,26 +10,26 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>HelloGemini Agent</title>
+<title>FondPeace Agent</title>
 <style>
   :root {
-    --bg: var(--vscode-sideBar-background, #181a1f);
-    --fg: var(--vscode-foreground, #cccccc);
-    --muted: var(--vscode-descriptionForeground, #8c93a0);
-    --border: var(--vscode-panel-border, rgba(128,128,128,0.22));
-    --card: var(--vscode-editor-background, #1e2127);
-    --input-bg: var(--vscode-input-background, #262930);
-    --input-fg: var(--vscode-input-foreground, #e5e7eb);
-    --input-bd: var(--vscode-input-border, rgba(128,128,128,0.32));
-    --btn: var(--vscode-button-background, #2563eb);
-    --btn-fg: var(--vscode-button-foreground, #ffffff);
-    --btn-hover: var(--vscode-button-hoverBackground, #1d4ed8);
-    --sec-btn: var(--vscode-button-secondaryBackground, #2f333d);
-    --sec-fg: var(--vscode-button-secondaryForeground, #e5e7eb);
-    --accent: var(--vscode-textLink-foreground, #60a5fa);
-    --ok: #34d399;
-    --warn: #fbbf24;
-    --err: #f87171;
+    --bg: var(--vscode-sideBar-background, #0F172A);
+    --fg: var(--vscode-foreground, #E2E8F0);
+    --muted: var(--vscode-descriptionForeground, #94A3B8);
+    --border: var(--vscode-panel-border, rgba(148,163,184,0.22));
+    --card: var(--vscode-editor-background, #111827);
+    --input-bg: var(--vscode-input-background, #1E293B);
+    --input-fg: var(--vscode-input-foreground, #F1F5F9);
+    --input-bd: var(--vscode-input-border, rgba(148,163,184,0.34));
+    --btn: var(--vscode-button-background, #2563EB);
+    --btn-fg: var(--vscode-button-foreground, #FFFFFF);
+    --btn-hover: var(--vscode-button-hoverBackground, #1D4ED8);
+    --sec-btn: var(--vscode-button-secondaryBackground, #1E293B);
+    --sec-fg: var(--vscode-button-secondaryForeground, #E2E8F0);
+    --accent: var(--vscode-textLink-foreground, #38BDF8);
+    --ok: #34D399;
+    --warn: #FBBF24;
+    --err: #F87171;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -39,7 +39,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     background: var(--bg);
     color: var(--fg);
     font-family: var(--vscode-font-family, system-ui, -apple-system, sans-serif);
-    font-size: var(--vscode-font-size, 13px);
+    font-size: 13.5px;
+    line-height: 1.5;
   }
   .app {
     display: flex;
@@ -48,43 +49,45 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     overflow: hidden;
   }
   .header {
-    padding: 7px 9px;
+    padding: 9px 11px;
     border-bottom: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 7px;
     background: var(--bg);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
   }
   .header-top-row {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: 5px;
     justify-content: space-between;
   }
   .header-btns {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 4px;
     flex-shrink: 0;
   }
   .header-btns button {
-    padding: 2px 5px;
-    font-size: 11px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border-radius: 5px;
   }
   .select-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
   }
   .select-row select {
-    flex: 1 1 128px;
+    flex: 1 1 132px;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -94,10 +97,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: var(--muted);
-    flex: 1 1 112px;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg);
+    flex: 1 1 116px;
     min-width: 112px;
     white-space: nowrap;
     overflow: hidden;
@@ -126,10 +130,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border: none;
     background: transparent;
     color: var(--muted);
-    padding: 3px 6px;
-    font-size: 11px;
+    padding: 5px 8px;
+    font-size: 12px;
     font-weight: 600;
-    border-radius: 3px;
+    border-radius: 5px;
     cursor: pointer;
     text-align: center;
   }
@@ -139,7 +143,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     color: var(--btn-fg);
   }
   .mode-desc {
-    font-size: 10px;
+    font-size: 11.5px;
     color: var(--muted);
     white-space: nowrap;
   }
@@ -147,9 +151,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     background: var(--input-bg);
     color: var(--input-fg);
     border: 1px solid var(--input-bd);
-    border-radius: 4px;
-    padding: 4px 6px;
-    font-size: 12px;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12.5px;
     min-width: 0;
   }
   select:focus, input:focus, textarea:focus {
@@ -157,9 +161,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   button {
     border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 4px 8px;
-    font-size: 12px;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12.5px;
     cursor: pointer;
     background: var(--sec-btn);
     color: var(--sec-fg);
@@ -230,29 +234,30 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 10px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 11px;
   }
   .empty {
     margin: auto 0;
-    padding: 14px 12px;
-    border: 1px dashed var(--border);
-    border-radius: 8px;
+    padding: 16px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
     color: var(--muted);
-    font-size: 12px;
-    line-height: 1.5;
+    font-size: 12.5px;
+    line-height: 1.55;
   }
   .msg {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
     max-width: 100%;
   }
   .msg-role {
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
@@ -262,9 +267,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .msg-body {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
-    line-height: 1.48;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 13.5px;
+    line-height: 1.56;
     word-break: break-word;
     white-space: pre-wrap;
   }
@@ -297,7 +303,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   .msg-body pre code { background: transparent; padding: 0; }
   .msg-meta {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -398,9 +404,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 4px;
     padding: 6px 8px;
     font-family: var(--vscode-editor-font-family, Consolas, monospace);
-    font-size: 11px;
+    font-size: 11.5px;
     white-space: pre-wrap;
-    word-break: break-all;
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
   .diff-preview {
     background: rgba(0, 0, 0, 0.28);
@@ -438,10 +445,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .composer {
     position: relative;
     border-top: 1px solid var(--border);
-    padding: 8px 10px;
+    padding: 10px 11px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 7px;
     background: var(--bg);
   }
   .at-popup {
@@ -485,24 +492,24 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 5px;
+    gap: 6px;
     flex-wrap: wrap;
-    font-size: 10px;
+    font-size: 11px;
   }
   .ctx-left, .ctx-right {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     min-width: 0;
   }
   .ctx-chip {
-    background: rgba(96, 165, 250, 0.14);
-    border: 1px solid rgba(96, 165, 250, 0.4);
-    color: #bfdbfe;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #BAE6FD;
     border-radius: 10px;
-    padding: 2px 7px;
-    font-size: 10px;
-    max-width: 175px;
+    padding: 3px 8px;
+    font-size: 11px;
+    max-width: 185px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -519,14 +526,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border: 1px solid var(--border);
     color: var(--muted);
     border-radius: 10px;
-    padding: 2px 6px;
-    font-size: 10px;
+    padding: 3px 8px;
+    font-size: 11px;
     white-space: nowrap;
   }
   .ctx-btn {
-    padding: 2px 6px;
-    font-size: 10px;
-    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    border-radius: 5px;
   }
   .info-banner {
     background: rgba(96, 165, 250, 0.1);
@@ -541,27 +548,31 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   textarea {
     width: 100%;
-    min-height: 56px;
-    max-height: 150px;
+    min-height: 66px;
+    max-height: 165px;
     resize: vertical;
     background: var(--input-bg);
     color: var(--input-fg);
     border: 1px solid var(--input-bd);
-    border-radius: 5px;
-    padding: 7px 8px;
+    border-radius: 7px;
+    padding: 8px 10px;
     font-family: inherit;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: 13.5px;
+    line-height: 1.48;
   }
   .composer-actions {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    padding-top: 2px;
   }
   .hint {
-    font-size: 11px;
+    font-size: 11.5px;
+    line-height: 1.3;
     color: var(--muted);
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -579,17 +590,17 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .tool-warn.show { display: block; }
   .panel-tabs {
     display: flex;
-    gap: 4px;
-    padding: 4px 9px;
+    gap: 5px;
+    padding: 6px 11px;
     border-bottom: 1px solid var(--border);
     background: var(--bg);
   }
   .panel-tab {
     flex: 1;
-    padding: 4px 6px;
-    font-size: 11px;
+    padding: 5px 8px;
+    font-size: 12px;
     font-weight: 600;
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--sec-btn);
     color: var(--sec-fg);
     border: 1px solid transparent;
@@ -628,19 +639,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   .hub-box {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 7px 8px;
+    border-radius: 8px;
+    padding: 9px 10px;
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    gap: 5px;
-    font-size: 11px;
+    gap: 7px;
+    font-size: 12px;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
   }
   .hub-title {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     display: flex;
     flex-wrap: wrap;
@@ -840,7 +851,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button id="btn-hist" title="Saved chat sessions for this workspace">Hist</button>
         <button id="btn-sync" title="Refresh local/provider models">Sync</button>
         <button id="btn-keys" title="Configure API Keys (SecretStorage) & URLs">Keys</button>
-        <button id="btn-control" title="Open HelloGemini Control Center">⚙</button>
+        <button id="btn-control" title="Open FondPeace Control Center">⚙</button>
         <button id="btn-help-keys" title="Keyboard Shortcuts Cheat Sheet (Ctrl+Alt+S)">?</button>
         <button id="btn-new" title="New chat session">New</button>
       </div>
@@ -859,7 +870,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button class="mode-btn" data-mode="plan" title="Read-only inspection + Plan">Plan</button>
         <button class="mode-btn" data-mode="ask" title="Direct streaming Q&A">Ask</button>
       </div>
-      <select id="role-select" title="Specialist Agent Role" style="max-width:132px;font-size:11px;padding:3px 5px;flex:0 0 auto;">
+      <select id="role-select" title="Specialist Agent Role" style="max-width:154px;font-size:12px;padding:5px 7px;flex:0 0 auto;">
         <option value="coder">Coder</option>
         <option value="architect">Architect (RO)</option>
         <option value="debugger">Debugger</option>
@@ -933,9 +944,20 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   <div id="task-steps-bar" class="task-steps-bar"></div>
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent v0.9.0</strong><br />
-      Modes: <code>Agent</code> (Studio diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A), plus <code>/team</code> &amp; <code>Ctrl+I</code> Agent Workspace.<br /><br />
-      Type <code>@</code> (<code>@codebase</code>, <code>@docs</code>, <code>@web</code>, <code>@diff</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> custom commands, attach screenshots (📷), use <code>Models</code> Hub &amp; <code>Composer</code>.
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+        <svg width="28" height="28" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs><linearGradient id="fpEmG" x1="12" y1="8" x2="88" y2="92" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4338CA"/><stop offset="52%" stop-color="#2563EB"/><stop offset="100%" stop-color="#06B6D4"/></linearGradient></defs>
+          <rect x="6" y="6" width="88" height="88" rx="22" fill="url(#fpEmG)"/>
+          <path d="M23 27 H47 V35.5 H32.5 V45.5 H44.5 V54 H32.5 V73 H23 Z" fill="#FFFFFF"/>
+          <path fill-rule="evenodd" d="M52.5 27 H66.5 C75 27 80.5 32.5 80.5 41 C80.5 49.5 75 55 66.5 55 H62 V73 H52.5 Z M62 35.5 V46.5 H66 C69.8 46.5 71.8 44.5 71.8 41 C71.8 37.5 69.8 35.5 66 35.5 Z" fill="#BAE6FD"/>
+        </svg>
+        <div>
+          <strong style="font-size:14px;color:var(--fg);">FondPeace Agent v1.0.0</strong>
+          <div style="font-size:11.5px;color:var(--muted);">10 Specialist Agents · 3 Modes · Local &amp; Cloud AI</div>
+        </div>
+      </div>
+      Modes: <code>Agent</code> (Studio diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A), <code>/team</code> 4-stage pipeline &amp; <code>Ctrl+I</code> full Workspace.<br /><br />
+      Type <code>@</code> (<code>@codebase</code>, <code>@docs</code>, <code>@web</code>, <code>@diff</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> commands, attach UI images (📷), or open the left <strong>FP</strong> Activity Hub.
     </div>
   </div>
 
@@ -956,7 +978,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button class="ctx-btn" id="btn-undo" type="button" title="Undo last agent file change (checkpoint)" disabled>Undo</button>
       </div>
     </div>
-    <textarea id="prompt-input" placeholder="Ask, @mention (@codebase/@git/@problems), /team, /plan, or paste an image..."></textarea>
+    <textarea id="prompt-input" placeholder="Ask FondPeace, @codebase/@git, /team, or paste image..."></textarea>
     <div class="composer-actions">
       <span class="hint" id="provider-hint">Ready</span>
       <div class="row" style="gap:5px;">
@@ -1231,7 +1253,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     latestSteps: [],
     latestTerminalLog: "",
     wsCompact: false,
-    activeTheme: "HelloGemini Dark",
+    activeTheme: "FondPeace Dark",
     providers: [],
     roles: [],
     keyStatus: [],
@@ -1286,7 +1308,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     security: "Read-Only Threat & Secret Audit",
     researcher: "Read-Only Codebase Explorer",
     planner: "Read-Only Architecture Plan",
-    improver: "Inspect Logs & Refine .hellogemini/rules.md",
+    improver: "Inspect Logs & Refine .fondpeace/rules.md",
   };
 
   const statusDot = document.getElementById("status-dot");
@@ -1736,7 +1758,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const head = document.createElement("div");
     head.className = "msg-role";
     const roleLbl = document.createElement("span");
-    roleLbl.textContent = role === "user" ? "You" : role === "error" ? "Error" : "HelloGemini";
+    roleLbl.textContent = role === "user" ? "You" : role === "error" ? "Error" : "FondPeace";
     head.appendChild(roleLbl);
 
     const body = document.createElement("div");
@@ -1880,7 +1902,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const rulesPill = document.getElementById("btn-rules-pill");
     const themePill = document.getElementById("btn-theme-pill");
     if (rulesPill) rulesPill.textContent = "Rules: " + (state.rulesFiles ? state.rulesFiles.length : 0);
-    if (themePill) themePill.textContent = "Theme: " + (state.activeTheme || "HelloGemini Dark");
+    if (themePill) themePill.textContent = "Theme: " + (state.activeTheme || "FondPeace Dark");
     if (planBox) {
       if (state.latestSteps && state.latestSteps.length) {
         planBox.innerHTML = "";
@@ -1953,7 +1975,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           rulesBox.appendChild(b);
         }
       } else {
-        rulesBox.innerHTML = '<span style="color:var(--muted);">No rules (.hellogemini/rules.md, AGENTS.md, .cursorrules).</span>';
+        rulesBox.innerHTML = '<span style="color:var(--muted);">No rules (.fondpeace/rules.md, AGENTS.md, .cursorrules).</span>';
       }
     }
     if (termBox && state.latestTerminalLog) {
@@ -2263,9 +2285,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const SLASH_CMDS = [
     { cmd: "/team", desc: "Run parallel Architect+Researcher -> Coder -> Reviewer pipeline" },
     { cmd: "/workspace", desc: "Open full editor-tab Agent Workspace (Ctrl+I)" },
-    { cmd: "/welcome", desc: "Open HelloGemini Welcome & Onboarding tab" },
+    { cmd: "/welcome", desc: "Open FondPeace Welcome & Onboarding tab" },
     { cmd: "/shortcuts", desc: "Open Keyboard Shortcuts cheat sheet" },
-    { cmd: "/theme", desc: "Switch HelloGemini Dark / Light / High Contrast theme" },
+    { cmd: "/theme", desc: "Switch FondPeace Dark / Light / High Contrast theme" },
     { cmd: "/rules", desc: "Open Control Center & workspace rules" },
     { cmd: "/plan", desc: "Switch to read-only Plan mode & plan this task" },
     { cmd: "/ask", desc: "Switch to fast streaming Ask mode" },
@@ -2838,6 +2860,15 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       renderKeysList();
     } else if (msg.type === "switchTab") {
       if (msg.tab) switchPanelTab(String(msg.tab));
+    } else if (msg.type === "roleLaunchReady") {
+      if (msg.role) applyRoleUi(String(msg.role));
+      switchPanelTab("chat");
+      if (promptInput && msg.starter && !promptInput.value.trim()) {
+        promptInput.value = String(msg.starter);
+        promptInput.focus();
+      } else if (promptInput) {
+        promptInput.focus();
+      }
     } else if (msg.type === "pendingDiffsUpdated") {
       state.pendingDiffs = Array.isArray(msg.pendingDiffs) ? msg.pendingDiffs : [];
       renderWorkspaceInspector();
@@ -3012,7 +3043,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "hooksResult") {
       if (msg.data && msg.data.hooks) state.hooksConfig = msg.data.hooks;
       renderHooksMemoriesBox();
-      showInfoBanner("Saved .hellogemini/hooks.json & approval policy.");
+      showInfoBanner("Saved .fondpeace/hooks.json & approval policy.");
     } else if (msg.type === "worktreesResult") {
       const d = msg.data || {};
       if (d.error) showInfoBanner(d.error);
@@ -3066,7 +3097,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       switchPanelTab("chat");
       if (promptInput) {
         if (!promptInput.value.trim()) {
-          promptInput.value = "Inspect recent .agent_logs failures and propose safe improvements to .hellogemini/rules.md";
+          promptInput.value = "Inspect recent .agent_logs failures and propose safe improvements to .fondpeace/rules.md";
         }
         promptInput.focus();
       }
@@ -3311,7 +3342,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       const sugs = Array.isArray(d.suggestions) ? d.suggestions : [];
       improveSuggestionsList.innerHTML = "";
       if (!sugs.length) {
-        improveSuggestionsList.innerHTML = '<div style="color:var(--muted);">All generated .hellogemini/* suggestions already match your workspace files.</div>';
+        improveSuggestionsList.innerHTML = '<div style="color:var(--muted);">All generated .fondpeace/* suggestions already match your workspace files.</div>';
       } else {
         for (const s of sugs) {
           const card = document.createElement("div");

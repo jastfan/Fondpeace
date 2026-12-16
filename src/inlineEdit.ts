@@ -28,18 +28,18 @@ export async function runInlineEdit(
   checkpoints?: CheckpointManager
 ): Promise<void> {
   if (!vscode.workspace.isTrusted) {
-    vscode.window.showWarningMessage("HelloGemini Ctrl+K is disabled in Restricted Mode. Trust the workspace folder to enable edits.");
+    vscode.window.showWarningMessage("FondPeace Ctrl+K is disabled in Restricted Mode. Trust the workspace folder to enable edits.");
     return;
   }
 
   const editor = vscode.window.activeTextEditor;
   if (!editor) {
-    vscode.window.showInformationMessage("HelloGemini Ctrl+K: Open a workspace file first.");
+    vscode.window.showInformationMessage("FondPeace Ctrl+K: Open a workspace file first.");
     return;
   }
 
   if (editor.document.uri.scheme !== "file") {
-    vscode.window.showInformationMessage("HelloGemini Ctrl+K works on workspace files.");
+    vscode.window.showInformationMessage("FondPeace Ctrl+K works on workspace files.");
     return;
   }
 
@@ -49,7 +49,7 @@ export async function runInlineEdit(
     const fileFs = path.resolve(editor.document.uri.fsPath);
     const rel = path.relative(rootFs, fileFs).replace(/\\/g, "/");
     if (!rel || rel.startsWith("../") || path.isAbsolute(rel)) {
-      vscode.window.showErrorMessage("HelloGemini Ctrl+K: Active file is outside the open workspace.");
+      vscode.window.showErrorMessage("FondPeace Ctrl+K: Active file is outside the open workspace.");
       return;
     }
     relPath = rel;
@@ -67,7 +67,7 @@ export async function runInlineEdit(
 
   const rangeLabel = sel.isEmpty ? `cursor line ${cursorLine}` : `lines ${startLine}-${endLine}`;
   const instruction = await vscode.window.showInputBox({
-    title: "HelloGemini Inline Edit (Ctrl+K)",
+    title: "FondPeace Inline Edit (Ctrl+K)",
     prompt: `Edit ${relPath} (${rangeLabel}) using ${provider}${model && model !== "auto" ? ` (${model})` : ""}`,
     placeHolder: "Describe the edit (e.g. Add a docstring, add a comment, fix error handling)...",
     ignoreFocusOut: true,
@@ -83,7 +83,7 @@ export async function runInlineEdit(
     res = await vscode.window.withProgress<InlineEditResponse>(
       {
         location: vscode.ProgressLocation.Notification,
-        title: `HelloGemini Ctrl+K: Generating edit for ${relPath}...`,
+        title: `FondPeace Ctrl+K: Generating edit for ${relPath}...`,
         cancellable: false,
       },
       async () =>
@@ -106,12 +106,12 @@ export async function runInlineEdit(
         )
     );
   } catch (err) {
-    vscode.window.showErrorMessage(`HelloGemini Ctrl+K failed: ${err instanceof Error ? err.message : String(err)}`);
+    vscode.window.showErrorMessage(`FondPeace Ctrl+K failed: ${err instanceof Error ? err.message : String(err)}`);
     return;
   }
 
   if (!res.ok || typeof res.new_content !== "string") {
-    vscode.window.showErrorMessage(`HelloGemini Ctrl+K failed: ${res.error || "Invalid response from model"}`);
+    vscode.window.showErrorMessage(`FondPeace Ctrl+K failed: ${res.error || "Invalid response from model"}`);
     return;
   }
 
@@ -120,7 +120,7 @@ export async function runInlineEdit(
   const newContent = res.new_content;
 
   if (oldContent === newContent.replace(/\r\n/g, "\n")) {
-    vscode.window.showInformationMessage("HelloGemini Ctrl+K: Model proposed no changes.");
+    vscode.window.showInformationMessage("FondPeace Ctrl+K: Model proposed no changes.");
     return;
   }
 

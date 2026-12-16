@@ -31,7 +31,7 @@ def infer_target_file(hint_text, code_lang, open_rel, workspace_files):
     files_low = {f.lower(): f for f in files_set}
     # Explicit comment at line 1 like `# calc.py` or `// src/app.ts`
     for m in re.finditer(r"([A-Za-z0-9_./\\-]+\.[A-Za-z0-9]{1,8})", str(hint_text or "")):
-        cand = m.group(1).replace("\\", "/").lstrip("./")
+        cand = re.sub(r"^(?:\./)+", "", m.group(1).replace("\\", "/")).lstrip("/")
         if cand in files_set:
             return cand
         if cand.lower() in files_low:

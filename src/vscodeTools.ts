@@ -117,7 +117,7 @@ export class VscodeToolHost implements vscode.Disposable {
     if (folders && folders.length > 0) {
       return folders[0].uri.fsPath;
     }
-    throw new Error("No workspace folder is open in HelloGemini Studio.");
+    throw new Error("No workspace folder is open in FondPeace Studio.");
   }
 
   resolveSafeUri(relOrAbs: string): { uri: vscode.Uri; rel: string; rootFs: string } {
@@ -144,7 +144,7 @@ export class VscodeToolHost implements vscode.Disposable {
 
   private assertNotProtectedSource(targetFsPath: string): void {
     if (this.isProtectedExtensionPath(targetFsPath)) {
-      throw new Error("Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code.");
+      throw new Error("Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code.");
     }
   }
 
@@ -227,7 +227,7 @@ export class VscodeToolHost implements vscode.Disposable {
       oldContent,
       newContent,
       isNew,
-      title: `HelloGemini Snippet Diff: ${relPath}`,
+      title: `FondPeace Snippet Diff: ${relPath}`,
       onBeforeApply: () => {
         this.checkpoints?.recordBeforeWrite(relPath, !isNew, oldContent);
       },
@@ -248,7 +248,7 @@ export class VscodeToolHost implements vscode.Disposable {
   }
 
   /**
-   * Open an explicit Approval Card + Studio diff for a Self-Improver suggestion (.hellogemini/*).
+   * Open an explicit Approval Card + Studio diff for a Self-Improver suggestion (.fondpeace/*).
    */
   async proposeSuggestionDiff(suggestion: {
     id: string;
@@ -262,8 +262,8 @@ export class VscodeToolHost implements vscode.Disposable {
       return { ok: false, status: "error", message: "Restricted Mode: Applying suggestions is disabled in an untrusted workspace." };
     }
     const relArg = String(suggestion.targetPath || "").trim().replace(/\\/g, "/");
-    if (!/^(\.hellogemini\/[A-Za-z0-9._-]+\.(md|txt|json)|AGENTS\.md|\.aiignore)$/.test(relArg)) {
-      return { ok: false, status: "error", message: `Blocked: Self-Improver can only modify .hellogemini/*.md|txt|json or AGENTS.md (${relArg}).` };
+    if (!/^(\.(fondpeace|hellogemini)\/[A-Za-z0-9._-]+\.(md|txt|json)|AGENTS\.md|\.aiignore)$/.test(relArg)) {
+      return { ok: false, status: "error", message: `Blocked: Self-Improver can only modify .fondpeace/*.md|txt|json or AGENTS.md (${relArg}).` };
     }
     let resolved: { uri: vscode.Uri; rel: string };
     try {
@@ -401,13 +401,13 @@ export class VscodeToolHost implements vscode.Disposable {
     try {
       this.sidecar.output.appendLine(`[vscode-tool] #${callId} ${kind} ${JSON.stringify(args).slice(0, 140)}`);
 
-      const approvalPolicy = vscode.workspace.getConfiguration("hellogemini").get<string>("approvalPolicy", "manual-writes");
+      const approvalPolicy = vscode.workspace.getConfiguration("fondpeace").get<string>("approvalPolicy", "manual-writes");
       if (
         (approvalPolicy === "manual-all" || approvalPolicy === "ask-every") &&
         ["list", "search", "outline", "read", "read_raw", "diagnostics", "symbols"].includes(kind)
       ) {
         const choice = await vscode.window.showWarningMessage(
-          `HelloGemini Strict Approvals: Allow read tool '${kind}'?`,
+          `FondPeace Strict Approvals: Allow read tool '${kind}'?`,
           { modal: false },
           "Allow Once",
           "Deny"
@@ -660,7 +660,7 @@ export class VscodeToolHost implements vscode.Disposable {
   private async toolReadRaw(filePath: string, allowMissing: boolean): Promise<string> {
     const { uri, rel } = this.resolveSafeUri(filePath);
     if (!(await this.exists(uri))) {
-      if (allowMissing) return "__HELLOGEMINI_FILE_NOT_FOUND__";
+      if (allowMissing) return "__FONDPEACE_FILE_NOT_FOUND__";
       return `ERROR: File not found: ${rel}`;
     }
     return this.readUtf8(uri);
@@ -723,7 +723,7 @@ export class VscodeToolHost implements vscode.Disposable {
       oldContent,
       newContent,
       isNew,
-      title: `HelloGemini Diff: ${rel} (Apply / Reject)`,
+      title: `FondPeace Diff: ${rel} (Apply / Reject)`,
       onBeforeApply: () => {
         this.checkpoints?.recordBeforeWrite(rel, !isNew, oldContent);
       },
@@ -803,7 +803,7 @@ export class VscodeToolHost implements vscode.Disposable {
 
     const firstArg = (gitArgs[0] || "").toLowerCase();
     if (firstArg === "push" || String(args.op || "").toLowerCase() === "push") {
-      return "ERROR: 'git push' is never executed automatically by HelloGemini Agent. Push manually after reviewing commits.";
+      return "ERROR: 'git push' is never executed automatically by FondPeace Agent. Push manually after reviewing commits.";
     }
     if (!gitArgs.length) {
       return "ERROR: git_write missing git arguments.";
@@ -851,7 +851,7 @@ export class VscodeToolHost implements vscode.Disposable {
       const extNorm = path.resolve(this.extensionPath).toLowerCase().replace(/\\/g, "/");
       const cmdNorm = command.toLowerCase().replace(/\\/g, "/");
       if (extNorm && cmdNorm.includes(extNorm)) {
-        const msg = "Protected source guard: commands referencing HelloGemini extension/sidecar directory are blocked.";
+        const msg = "Protected source guard: commands referencing FondPeace extension/sidecar directory are blocked.";
         this.emitCard({ id: callId, kind: "run", title: "Blocked Extension Source Command", command, risky: true, status: "error", output: msg });
         return `ERROR: ${msg}`;
       }
@@ -871,7 +871,7 @@ export class VscodeToolHost implements vscode.Disposable {
       return `ERROR: ${msg}`;
     }
     const rootFs = path.resolve(this.getWorkspaceRoot());
-    const approvalPolicy = vscode.workspace.getConfiguration("hellogemini").get<string>("approvalPolicy", "manual-writes");
+    const approvalPolicy = vscode.workspace.getConfiguration("fondpeace").get<string>("approvalPolicy", "manual-writes");
     const autoSafeApproved = Boolean(allowlisted && !risky && !blockedPat && approvalPolicy === "auto-safe" && vscode.workspace.isTrusted);
     const card: ApprovalCardPayload = {
       id: callId,
@@ -895,7 +895,7 @@ export class VscodeToolHost implements vscode.Disposable {
 
     if (!this.agentTerminal) {
       this.agentTerminal = vscode.window.createTerminal({
-        name: "HelloGemini Agent",
+        name: "FondPeace Agent",
         cwd: vscode.Uri.file(rootFs),
       });
     }
@@ -905,7 +905,7 @@ export class VscodeToolHost implements vscode.Disposable {
     const si = await this.waitForShellIntegration(term, 3500);
     if (!si) {
       term.sendText(command, true);
-      const msg = "Sent command to Studio Terminal 'HelloGemini Agent' (shell integration unavailable — stdout/exit code cannot be captured automatically; inspect Terminal panel).";
+      const msg = "Sent command to Studio Terminal 'FondPeace Agent' (shell integration unavailable — stdout/exit code cannot be captured automatically; inspect Terminal panel).";
       this.updateCard({ ...card, status: "done", output: msg });
       return msg;
     }

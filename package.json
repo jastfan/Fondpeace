@@ -1,10 +1,30 @@
 {
-  "name": "hellogemini-agent",
-  "displayName": "HelloGemini Agent",
-  "description": "HelloGemini Agent: AI coding workspace with Agent/Plan/Ask modes, Composer, Shadow Verification, Semantic Index v2, Worktree Agents, Studio API diff approvals, and Ctrl+K inline edit",
-  "version": "0.9.0",
-  "publisher": "hellogemini",
+  "name": "fondpeace-agent",
+  "displayName": "FondPeace Agent",
+  "description": "FondPeace Agent: AI coding workspace with 10 specialist agents, Composer, Shadow Verification, Semantic Index v2, Worktree Agents, Studio API diff approvals, and Ctrl+K inline edit",
+  "version": "1.0.0",
+  "publisher": "fondpeace",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jastfan/hellogemini-agent.git"
+  },
+  "homepage": "https://github.com/jastfan/hellogemini-agent#readme",
+  "bugs": {
+    "url": "https://github.com/jastfan/hellogemini-agent/issues"
+  },
+  "keywords": [
+    "fondpeace",
+    "ai",
+    "agent",
+    "coding",
+    "composer",
+    "ollama",
+    "lmstudio",
+    "mcp",
+    "multi-agent"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -21,25 +41,28 @@
   ],
   "activationEvents": [
     "onStartupFinished",
-    "onView:hellogemini.chatView",
-    "onCommand:hellogemini.openChat",
-    "onCommand:hellogemini.setApiKey",
-    "onCommand:hellogemini.clearApiKeys",
-    "onCommand:hellogemini.newChat",
-    "onCommand:hellogemini.restartSidecar",
-    "onCommand:hellogemini.showLogs",
-    "onCommand:hellogemini.inlineEdit",
-    "onCommand:hellogemini.applyDiff",
-    "onCommand:hellogemini.rejectDiff",
-    "onCommand:hellogemini.undoLastAgentEdit",
-    "onCommand:hellogemini.compactContext",
-    "onCommand:hellogemini.toggleInlineCompletions",
-    "onCommand:hellogemini.openAgentWorkspace",
-    "onCommand:hellogemini.openModelHub",
-    "onCommand:hellogemini.openWelcome",
-    "onCommand:hellogemini.openShortcuts",
-    "onCommand:hellogemini.openSettingsCenter",
-    "onCommand:hellogemini.acceptNextEdit"
+    "onView:fondpeace.chatView",
+    "onView:fondpeace.launcherView",
+    "onCommand:fondpeace.openChat",
+    "onCommand:fondpeace.openExtensionListing",
+    "onCommand:fondpeace.launchRole",
+    "onCommand:fondpeace.setApiKey",
+    "onCommand:fondpeace.clearApiKeys",
+    "onCommand:fondpeace.newChat",
+    "onCommand:fondpeace.restartSidecar",
+    "onCommand:fondpeace.showLogs",
+    "onCommand:fondpeace.inlineEdit",
+    "onCommand:fondpeace.applyDiff",
+    "onCommand:fondpeace.rejectDiff",
+    "onCommand:fondpeace.undoLastAgentEdit",
+    "onCommand:fondpeace.compactContext",
+    "onCommand:fondpeace.toggleInlineCompletions",
+    "onCommand:fondpeace.openAgentWorkspace",
+    "onCommand:fondpeace.openModelHub",
+    "onCommand:fondpeace.openWelcome",
+    "onCommand:fondpeace.openShortcuts",
+    "onCommand:fondpeace.openSettingsCenter",
+    "onCommand:fondpeace.acceptNextEdit"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -50,134 +73,157 @@
   },
   "contributes": {
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fondpeace-launcher",
+          "title": "FondPeace Agent",
+          "icon": "media/fondpeace-activity.svg"
+        }
+      ],
       "secondarySidebar": [
         {
-          "id": "hellogemini-chat",
-          "title": "HelloGemini Agent",
+          "id": "fondpeace-chat",
+          "title": "FondPeace",
           "icon": "$(sparkle)"
         }
       ]
     },
     "views": {
-      "hellogemini-chat": [
+      "fondpeace-launcher": [
         {
           "type": "webview",
-          "id": "hellogemini.chatView",
+          "id": "fondpeace.launcherView",
+          "name": "Agent Hub & Roster"
+        }
+      ],
+      "fondpeace-chat": [
+        {
+          "type": "webview",
+          "id": "fondpeace.chatView",
           "name": "Chat"
         }
       ]
     },
     "commands": [
       {
-        "command": "hellogemini.openChat",
-        "title": "HelloGemini: Open Chat Panel"
+        "command": "fondpeace.openChat",
+        "title": "FondPeace: Open Chat Panel",
+        "icon": "$(sparkle)"
       },
       {
-        "command": "hellogemini.setApiKey",
-        "title": "HelloGemini: Set API Key (SecretStorage)",
+        "command": "fondpeace.openExtensionListing",
+        "title": "FondPeace: Manage / Find Extension"
+      },
+      {
+        "command": "fondpeace.launchRole",
+        "title": "FondPeace: Switch Specialist Agent Role"
+      },
+      {
+        "command": "fondpeace.setApiKey",
+        "title": "FondPeace: Set API Key (SecretStorage)",
         "icon": "$(key)"
       },
       {
-        "command": "hellogemini.clearApiKeys",
-        "title": "HelloGemini: Clear Saved API Keys"
+        "command": "fondpeace.clearApiKeys",
+        "title": "FondPeace: Clear Saved API Keys"
       },
       {
-        "command": "hellogemini.newChat",
-        "title": "HelloGemini: New Chat Session",
+        "command": "fondpeace.newChat",
+        "title": "FondPeace: New Chat Session",
         "icon": "$(add)"
       },
       {
-        "command": "hellogemini.restartSidecar",
-        "title": "HelloGemini: Restart Python Sidecar",
+        "command": "fondpeace.restartSidecar",
+        "title": "FondPeace: Restart Python Sidecar",
         "icon": "$(refresh)"
       },
       {
-        "command": "hellogemini.showLogs",
-        "title": "HelloGemini: Show Sidecar Output"
+        "command": "fondpeace.showLogs",
+        "title": "FondPeace: Show Sidecar Output"
       },
       {
-        "command": "hellogemini.inlineEdit",
-        "title": "HelloGemini: Inline Edit (Ctrl+K)",
+        "command": "fondpeace.inlineEdit",
+        "title": "FondPeace: Inline Edit (Ctrl+K)",
         "icon": "$(sparkle)"
       },
       {
-        "command": "hellogemini.applyDiff",
-        "title": "HelloGemini: Apply Diff",
+        "command": "fondpeace.applyDiff",
+        "title": "FondPeace: Apply Diff",
         "icon": "$(check)"
       },
       {
-        "command": "hellogemini.rejectDiff",
-        "title": "HelloGemini: Reject Diff",
+        "command": "fondpeace.rejectDiff",
+        "title": "FondPeace: Reject Diff",
         "icon": "$(close)"
       },
       {
-        "command": "hellogemini.undoLastAgentEdit",
-        "title": "HelloGemini: Undo Last Agent Change",
+        "command": "fondpeace.undoLastAgentEdit",
+        "title": "FondPeace: Undo Last Agent Change",
         "icon": "$(discard)"
       },
       {
-        "command": "hellogemini.compactContext",
-        "title": "HelloGemini: Compact Context",
+        "command": "fondpeace.compactContext",
+        "title": "FondPeace: Compact Context",
         "icon": "$(fold)"
       },
       {
-        "command": "hellogemini.toggleInlineCompletions",
-        "title": "HelloGemini: Toggle Inline Tab Autocomplete"
+        "command": "fondpeace.toggleInlineCompletions",
+        "title": "FondPeace: Toggle Inline Tab Autocomplete"
       },
       {
-        "command": "hellogemini.openAgentWorkspace",
-        "title": "HelloGemini: Open Agent Workspace",
+        "command": "fondpeace.openAgentWorkspace",
+        "title": "FondPeace: Open Agent Workspace",
         "icon": "$(sparkle)"
       },
       {
-        "command": "hellogemini.openModelHub",
-        "title": "HelloGemini: Open Model Hub"
+        "command": "fondpeace.openModelHub",
+        "title": "FondPeace: Open Model Hub"
       },
       {
-        "command": "hellogemini.openWelcome",
-        "title": "HelloGemini: Open Welcome & Onboarding"
+        "command": "fondpeace.openWelcome",
+        "title": "FondPeace: Open Welcome & Onboarding"
       },
       {
-        "command": "hellogemini.openShortcuts",
-        "title": "HelloGemini: Keyboard Shortcuts Cheat Sheet"
+        "command": "fondpeace.openShortcuts",
+        "title": "FondPeace: Keyboard Shortcuts Cheat Sheet"
       },
       {
-        "command": "hellogemini.openSettingsCenter",
-        "title": "HelloGemini: Control Center & Settings",
+        "command": "fondpeace.openSettingsCenter",
+        "title": "FondPeace: Control Center & Settings",
         "icon": "$(gear)"
       },
       {
-        "command": "hellogemini.switchTheme",
-        "title": "HelloGemini: Switch Studio Theme"
+        "command": "fondpeace.switchTheme",
+        "title": "FondPeace: Switch Studio Theme"
       },
       {
-        "command": "hellogemini.toggleApprovalMode",
-        "title": "HelloGemini: Toggle Approvals Mode"
+        "command": "fondpeace.toggleApprovalMode",
+        "title": "FondPeace: Toggle Approvals Mode"
       },
       {
-        "command": "hellogemini.selectModelQuick",
-        "title": "HelloGemini: Pick Provider / Model"
+        "command": "fondpeace.selectModelQuick",
+        "title": "FondPeace: Pick Provider / Model"
       },
       {
-        "command": "hellogemini.selectModeQuick",
-        "title": "HelloGemini: Switch Mode / Role"
+        "command": "fondpeace.selectModeQuick",
+        "title": "FondPeace: Switch Mode / Role"
       },
       {
-        "command": "hellogemini.acceptNextEdit",
-        "title": "HelloGemini: Jump & Apply Next Predicted Edit"
+        "command": "fondpeace.acceptNextEdit",
+        "title": "FondPeace: Jump & Apply Next Predicted Edit"
       }
     ],
     "walkthroughs": [
       {
-        "id": "hellogemini.onboarding",
-        "title": "Get Started with HelloGemini Studio",
+        "id": "fondpeace.onboarding",
+        "title": "Get Started with FondPeace Studio",
         "description": "Configure keys or local models, select your Studio theme, and launch your first agent task.",
         "featuredFor": [
           "*"
         ],
         "steps": [
           {
-            "id": "hg.openFolder",
+            "id": "fp.openFolder",
             "title": "Open a Project Folder",
             "description": "Open your codebase to unlock symbol search, diagnostics, and checkpointed diff edits.\n[Open Folder](command:workbench.action.files.openFolder)",
             "media": {
@@ -188,48 +234,48 @@
             ]
           },
           {
-            "id": "hg.addKey",
+            "id": "fp.addKey",
             "title": "Add API Key or Connect Local Server",
-            "description": "Store cloud API keys safely in SecretStorage or use Ollama / LM Studio offline.\n[Set API Key](command:hellogemini.setApiKey)",
+            "description": "Store cloud API keys safely in SecretStorage or use Ollama / LM Studio offline.\n[Set API Key](command:fondpeace.setApiKey)",
             "media": {
               "markdown": "./media/walkthrough-keys.md"
             },
             "completionEvents": [
-              "onCommand:hellogemini.setApiKey"
+              "onCommand:fondpeace.setApiKey"
             ]
           },
           {
-            "id": "hg.pickModel",
+            "id": "fp.pickModel",
             "title": "Pick Model & Check Device RAM Fit",
-            "description": "Open the Model Hub to browse Hugging Face GGUFs sized for your hardware.\n[Open Model Hub](command:hellogemini.openModelHub)",
+            "description": "Open the Model Hub to browse Hugging Face GGUFs sized for your hardware.\n[Open Model Hub](command:fondpeace.openModelHub)",
             "media": {
               "markdown": "./media/walkthrough-models.md"
             },
             "completionEvents": [
-              "onCommand:hellogemini.openModelHub"
+              "onCommand:fondpeace.openModelHub"
             ]
           },
           {
-            "id": "hg.tryAgent",
+            "id": "fp.tryAgent",
             "title": "Try Agent Workspace",
-            "description": "Launch the full-tab Agent Workspace with live plan steps, diff review, and checkpoints.\n[Open Agent Workspace](command:hellogemini.openAgentWorkspace)",
+            "description": "Launch the full-tab Agent Workspace with live plan steps, diff review, and checkpoints.\n[Open Agent Workspace](command:fondpeace.openAgentWorkspace)",
             "media": {
               "markdown": "./media/walkthrough-agent.md"
             },
             "completionEvents": [
-              "onCommand:hellogemini.openAgentWorkspace"
+              "onCommand:fondpeace.openAgentWorkspace"
             ]
           },
           {
-            "id": "hg.shortcutsThemes",
+            "id": "fp.shortcutsThemes",
             "title": "Learn Shortcuts & Switch Studio Theme",
-            "description": "Try HelloGemini Dark, Light, or High Contrast and review the AI keybindings.\n[Open Shortcuts](command:hellogemini.openShortcuts) | [Switch Theme](command:hellogemini.switchTheme)",
+            "description": "Try FondPeace Dark, Light, or High Contrast and review the AI keybindings.\n[Open Shortcuts](command:fondpeace.openShortcuts) | [Switch Theme](command:fondpeace.switchTheme)",
             "media": {
               "markdown": "./media/walkthrough-shortcuts.md"
             },
             "completionEvents": [
-              "onCommand:hellogemini.openShortcuts",
-              "onCommand:hellogemini.switchTheme"
+              "onCommand:fondpeace.openShortcuts",
+              "onCommand:fondpeace.switchTheme"
             ]
           }
         ]
@@ -238,36 +284,46 @@
     "menus": {
       "view/title": [
         {
-          "command": "hellogemini.newChat",
-          "when": "view == hellogemini.chatView",
+          "command": "fondpeace.newChat",
+          "when": "view == fondpeace.chatView",
           "group": "navigation@1"
         },
         {
-          "command": "hellogemini.setApiKey",
-          "when": "view == hellogemini.chatView",
+          "command": "fondpeace.setApiKey",
+          "when": "view == fondpeace.chatView",
           "group": "navigation@2"
         },
         {
-          "command": "hellogemini.restartSidecar",
-          "when": "view == hellogemini.chatView",
+          "command": "fondpeace.restartSidecar",
+          "when": "view == fondpeace.chatView",
           "group": "navigation@3"
+        },
+        {
+          "command": "fondpeace.openAgentWorkspace",
+          "when": "view == fondpeace.launcherView",
+          "group": "navigation@1"
         }
       ],
       "editor/title": [
         {
-          "command": "hellogemini.applyDiff",
-          "when": "resourceScheme == hellogemini-diff || (isInDiffEditor && hellogemini.hasPendingDiff)",
+          "command": "fondpeace.openChat",
+          "when": "!isInDiffEditor",
+          "group": "navigation@9"
+        },
+        {
+          "command": "fondpeace.applyDiff",
+          "when": "resourceScheme == fondpeace-diff || (isInDiffEditor && fondpeace.hasPendingDiff)",
           "group": "navigation@1"
         },
         {
-          "command": "hellogemini.rejectDiff",
-          "when": "resourceScheme == hellogemini-diff || (isInDiffEditor && hellogemini.hasPendingDiff)",
+          "command": "fondpeace.rejectDiff",
+          "when": "resourceScheme == fondpeace-diff || (isInDiffEditor && fondpeace.hasPendingDiff)",
           "group": "navigation@2"
         }
       ],
       "editor/context": [
         {
-          "command": "hellogemini.inlineEdit",
+          "command": "fondpeace.inlineEdit",
           "when": "editorTextFocus && !editorReadonly",
           "group": "1_modification@1"
         }
@@ -275,46 +331,46 @@
     },
     "keybindings": [
       {
-        "command": "hellogemini.openChat",
+        "command": "fondpeace.openChat",
         "key": "ctrl+alt+l"
       },
       {
-        "command": "hellogemini.openChat",
+        "command": "fondpeace.openChat",
         "key": "ctrl+l"
       },
       {
-        "command": "hellogemini.openAgentWorkspace",
+        "command": "fondpeace.openAgentWorkspace",
         "key": "ctrl+i"
       },
       {
-        "command": "hellogemini.openModelHub",
+        "command": "fondpeace.openModelHub",
         "key": "ctrl+shift+m"
       },
       {
-        "command": "hellogemini.openShortcuts",
+        "command": "fondpeace.openShortcuts",
         "key": "ctrl+alt+s"
       },
       {
-        "command": "hellogemini.inlineEdit",
+        "command": "fondpeace.inlineEdit",
         "key": "ctrl+k",
         "when": "editorTextFocus && !editorReadonly"
       },
       {
-        "command": "hellogemini.acceptNextEdit",
+        "command": "fondpeace.acceptNextEdit",
         "key": "ctrl+alt+right",
         "mac": "cmd+alt+right",
         "when": "editorTextFocus"
       }
     ],
     "configuration": {
-      "title": "HelloGemini Agent",
+      "title": "FondPeace Agent",
       "properties": {
-        "hellogemini.pythonPath": {
+        "fondpeace.pythonPath": {
           "type": "string",
           "default": "",
           "description": "Optional path to Python 3 executable for the bundled sidecar."
         },
-        "hellogemini.defaultMode": {
+        "fondpeace.defaultMode": {
           "type": "string",
           "default": "agent",
           "enum": [
@@ -322,9 +378,9 @@
             "plan",
             "ask"
           ],
-          "description": "Default mode selected in the HelloGemini panel (Agent, Plan, or Ask)."
+          "description": "Default mode selected in the FondPeace panel (Agent, Plan, or Ask)."
         },
-        "hellogemini.defaultRole": {
+        "fondpeace.defaultRole": {
           "type": "string",
           "default": "coder",
           "enum": [
@@ -339,9 +395,9 @@
             "planner",
             "improver"
           ],
-          "description": "Default specialist agent role selected in the HelloGemini chat panel."
+          "description": "Default specialist agent role selected in the FondPeace chat panel."
         },
-        "hellogemini.defaultProvider": {
+        "fondpeace.defaultProvider": {
           "type": "string",
           "default": "lmstudio",
           "enum": [
@@ -354,44 +410,44 @@
             "anthropic",
             "auto"
           ],
-          "description": "Default LLM provider selected in the HelloGemini chat panel."
+          "description": "Default LLM provider selected in the FondPeace chat panel."
         },
-        "hellogemini.openrouterBaseUrl": {
+        "fondpeace.openrouterBaseUrl": {
           "type": "string",
           "default": "https://openrouter.ai/api/v1",
           "description": "OpenRouter API base URL (https://openrouter.ai/api/v1)."
         },
-        "hellogemini.lmstudioBaseUrl": {
+        "fondpeace.lmstudioBaseUrl": {
           "type": "string",
           "default": "http://localhost:1234",
           "description": "LM Studio local server URL."
         },
-        "hellogemini.ollamaBaseUrl": {
+        "fondpeace.ollamaBaseUrl": {
           "type": "string",
           "default": "http://localhost:11434",
           "description": "Ollama local server URL."
         },
-        "hellogemini.customBaseUrl": {
+        "fondpeace.customBaseUrl": {
           "type": "string",
           "default": "",
           "description": "OpenAI-compatible base URL (for example http://localhost:8080/v1 or https://openrouter.ai/api/v1)."
         },
-        "hellogemini.customModel": {
+        "fondpeace.customModel": {
           "type": "string",
           "default": "",
           "description": "Default model ID for OpenAI-compatible custom endpoint."
         },
-        "hellogemini.inlineCompletions": {
+        "fondpeace.inlineCompletions": {
           "type": "boolean",
           "default": true,
           "description": "Enable AI inline ghost-text tab autocomplete in the editor."
         },
-        "hellogemini.nativeTools": {
+        "fondpeace.nativeTools": {
           "type": "boolean",
           "default": false,
           "description": "Use native LLM function/tool-calling API when supported instead of JSON prompt format."
         },
-        "hellogemini.approvalPolicy": {
+        "fondpeace.approvalPolicy": {
           "type": "string",
           "default": "manual-writes",
           "enum": [
@@ -401,21 +457,21 @@
           ],
           "description": "Guarded ('manual-writes'): reads auto, writes/commands manual; Auto-Safe ('auto-safe'): allowlisted safe test/lint commands auto-run; Strict ('manual-all'): confirm read tools too."
         },
-        "hellogemini.showWelcomeOnStartup": {
+        "fondpeace.showWelcomeOnStartup": {
           "type": "boolean",
           "default": true,
-          "description": "Show the HelloGemini Studio Welcome & Onboarding page on clean startup."
+          "description": "Show the FondPeace Studio Welcome & Onboarding page on clean startup."
         },
-        "hellogemini.features.composerReview": { "type": "boolean", "default": true, "description": "Feature flag: Multi-file Composer & hunk-level Review Changes." },
-        "hellogemini.features.shadowVerify": { "type": "boolean", "default": true, "description": "Feature flag: Isolated Shadow Workspace verification before apply." },
-        "hellogemini.features.semanticIndexV2": { "type": "boolean", "default": true, "description": "Feature flag: Semantic Index v2 + Ollama embeddings / BM25 fallback." },
-        "hellogemini.features.nextEditPrediction": { "type": "boolean", "default": true, "description": "Feature flag: Tab v2 Next-Edit jump prediction with latency budget." },
-        "hellogemini.features.memoriesAndCustomCommands": { "type": "boolean", "default": true, "description": "Feature flag: Scoped folder rules, user memories & custom slash commands." },
-        "hellogemini.features.backgroundAgentsAndArtifacts": { "type": "boolean", "default": true, "description": "Feature flag: Parallel git worktree agents & structured artifacts." },
-        "hellogemini.features.browserPreviewAgent": { "type": "boolean", "default": true, "description": "Feature flag: Browser dev-preview screenshot & UI bug inspector." },
-        "hellogemini.features.docsAndWebContext": { "type": "boolean", "default": true, "description": "Feature flag: @docs URL indexing & @web live search mentions." },
-        "hellogemini.features.hooksAndAllowlist": { "type": "boolean", "default": true, "description": "Feature flag: Pre/post edit hooks & per-project command allowlist." },
-        "hellogemini.features.modelRouterAndEval": { "type": "boolean", "default": true, "description": "Feature flag: Smart/fast model router, USD cost tracking & Eval Harness." }
+        "fondpeace.features.composerReview": { "type": "boolean", "default": true, "description": "Feature flag: Multi-file Composer & hunk-level Review Changes." },
+        "fondpeace.features.shadowVerify": { "type": "boolean", "default": true, "description": "Feature flag: Isolated Shadow Workspace verification before apply." },
+        "fondpeace.features.semanticIndexV2": { "type": "boolean", "default": true, "description": "Feature flag: Semantic Index v2 + Ollama embeddings / BM25 fallback." },
+        "fondpeace.features.nextEditPrediction": { "type": "boolean", "default": true, "description": "Feature flag: Tab v2 Next-Edit jump prediction with latency budget." },
+        "fondpeace.features.memoriesAndCustomCommands": { "type": "boolean", "default": true, "description": "Feature flag: Scoped folder rules, user memories & custom slash commands." },
+        "fondpeace.features.backgroundAgentsAndArtifacts": { "type": "boolean", "default": true, "description": "Feature flag: Parallel git worktree agents & structured artifacts." },
+        "fondpeace.features.browserPreviewAgent": { "type": "boolean", "default": true, "description": "Feature flag: Browser dev-preview screenshot & UI bug inspector." },
+        "fondpeace.features.docsAndWebContext": { "type": "boolean", "default": true, "description": "Feature flag: @docs URL indexing & @web live search mentions." },
+        "fondpeace.features.hooksAndAllowlist": { "type": "boolean", "default": true, "description": "Feature flag: Pre/post edit hooks & per-project command allowlist." },
+        "fondpeace.features.modelRouterAndEval": { "type": "boolean", "default": true, "description": "Feature flag: Smart/fast model router, USD cost tracking & Eval Harness." }
       }
     },
     "configurationDefaults": {

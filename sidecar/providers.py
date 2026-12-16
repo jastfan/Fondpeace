@@ -6,7 +6,7 @@ import concurrent.futures, json, os, re, socket, threading, time, urllib.error, 
 import gemini as g
 
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
+STATE_DIR = os.environ.get("FONDPEACE_STATE_DIR") or os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 ENV_PATH = os.path.join(STATE_DIR, ".env")
 MODELS_CACHE_PATH = os.path.join(STATE_DIR, ".provider_models_cache.json")
 _LOCK = threading.Lock()
@@ -231,8 +231,12 @@ def _unq(v):
     return str(v or "").strip().strip('"').strip("'").strip()
 
 
+def _no_dotenv():
+    return (os.environ.get("FONDPEACE_NO_DOTENV") or os.environ.get("HELLOGEMINI_NO_DOTENV")) == "1"
+
+
 def _mask(k):
-    if os.environ.get("HELLOGEMINI_NO_DOTENV") == "1":
+    if _no_dotenv():
         return "SecretStorage"
     if not k or len(k) < 8:
         return "***"
@@ -240,7 +244,7 @@ def _mask(k):
 
 
 def _read_env_dict():
-    if os.environ.get("HELLOGEMINI_NO_DOTENV") == "1":
+    if _no_dotenv():
         return dict(os.environ)
     vals = {}
     for folder in (SELF_DIR, os.getcwd()):
@@ -353,7 +357,7 @@ def _port_open(url, timeout=0.15):
 
 
 def _fetch_models_catalog(url, key="", timeout=3.5):
-    headers = {"User-Agent": "HelloGemini-Pro/1.0"}
+    headers = {"User-Agent": "FondPeace-Studio/1.0"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     req = urllib.request.Request(url, headers=headers, method="GET")
@@ -482,7 +486,7 @@ def refresh_providers(check_local=True):
 
 
 def save_env_key(var_name, value):
-    if os.environ.get("HELLOGEMINI_NO_DOTENV_WRITE") == "1":
+    if (os.environ.get("FONDPEACE_NO_DOTENV_WRITE") or os.environ.get("HELLOGEMINI_NO_DOTENV_WRITE")) == "1":
         return False, "Use Studio SecretStorage (in-memory only; .env write disabled)"
     var_name = re.sub(r"[^A-Za-z0-9_]", "", str(var_name or "").strip().upper())
     val = _unq(value)
@@ -615,12 +619,12 @@ def _to_openai_tools(gemini_decls):
 
 
 def _call_openai_compat(pid, url, key, model, prompt, system, *, temperature=0.2, max_out=8192, response_mime="application/json", tools=None, on_chunk=None, images=None):
-    headers = {"Content-Type": "application/json", "User-Agent": "HelloGemini-Pro/1.0"}
+    headers = {"Content-Type": "application/json", "User-Agent": "FondPeace-Studio/1.0"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
     if pid == "openrouter":
         headers["HTTP-Referer"] = "http://127.0.0.1:8765"
-        headers["X-Title"] = "HelloGemini Pro Studio"
+        headers["X-Title"] = "FondPeace Studio"
 
     messages = [{"role": "system", "content": system}]
     if isinstance(prompt, list):

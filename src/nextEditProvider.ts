@@ -43,7 +43,7 @@ export class NextEditProvider implements vscode.Disposable {
       },
     });
     this.statusBarHint = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
-    this.statusBarHint.command = "hellogemini.acceptNextEdit";
+    this.statusBarHint.command = "fondpeace.acceptNextEdit";
 
     this.subscriptions.push(
       this.decorationType,
@@ -75,7 +75,7 @@ export class NextEditProvider implements vscode.Disposable {
   }
 
   private isFeatureEnabled(): boolean {
-    const cfg = vscode.workspace.getConfiguration("hellogemini");
+    const cfg = vscode.workspace.getConfiguration("fondpeace");
     const tabOn = cfg.get<boolean>("inlineCompletions", true);
     const neOn = cfg.get<boolean>("features.nextEditPrediction", true);
     return Boolean(tabOn && neOn);

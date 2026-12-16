@@ -27,13 +27,13 @@ MAX_BATCH = 6
 READ_MAX_LINES = 250
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
 EXTENSION_ROOT = improver.resolve_extension_root(SELF_DIR)
-STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
+STATE_DIR = os.environ.get("FONDPEACE_STATE_DIR") or os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 BACKUP_ROOT = os.path.join(STATE_DIR, ".ai_backup")
 LOG_DIR = os.path.join(STATE_DIR, ".agent_logs")
 
 
 def is_protected_source_path(full_path):
-    """Return True if full_path targets HelloGemini extension or sidecar source code."""
+    """Return True if full_path targets FondPeace extension or sidecar source code."""
     return improver.is_protected_source_path(full_path, SELF_DIR, EXTENSION_ROOT)
 
 READ_ONLY_ACTIONS = {
@@ -146,8 +146,8 @@ AGENT_ROLES = {
         "id": "improver",
         "name": "Self-Improver",
         "read_only": False,
-        "summary": "Safe meta-agent: analyzes .agent_logs failures/retries & proposes approval-only .hellogemini/*.md rules/prompts/tips (source locked)",
-        "instruction": "Safe Self-Improver mode: start with 'inspect_logs' to audit success rates, retries, loop-guard hits, and failure patterns from .agent_logs, plus 'read' on existing .hellogemini/ files. ONLY propose safe improvements inside '.hellogemini/rules.md', '.hellogemini/prompts.md', or '.hellogemini/model-tips.md' using write/edit (every proposal opens a manual Diff Approval Card and can be undone). Extension and sidecar source code is strictly read-only.",
+        "summary": "Safe meta-agent: analyzes .agent_logs failures/retries & proposes approval-only .fondpeace/*.md rules/prompts/tips (source locked)",
+        "instruction": "Safe Self-Improver mode: start with 'inspect_logs' to audit success rates, retries, loop-guard hits, and failure patterns from .agent_logs, plus 'read' on existing .fondpeace/ files. ONLY propose safe improvements inside '.fondpeace/rules.md', '.fondpeace/prompts.md', or '.fondpeace/model-tips.md' using write/edit (every proposal opens a manual Diff Approval Card and can be undone). Extension and sidecar source code is strictly read-only.",
     },
 }
 
@@ -524,9 +524,9 @@ def save_file(path, new_text, session=None, hooks=None, root=None):
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
     if is_protected_source_path(full):
-        return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel})."
+        return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel})."
     if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
-        return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
+        return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     existed = os.path.exists(full)
     old_text = read_raw(path, root=base_root) if existed else ""
     old_norm = old_text.replace("\r\n", "\n")
@@ -896,7 +896,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         return f"ERROR: Read-only role/mode cannot run '{kind}'. Switch to Coder/Agent mode to edit files or run commands."
 
     if (session or {}).get("role") == "improver" and kind not in (READ_ONLY_ACTIONS | {"done", "write", "edit"}):
-        return f"ERROR: Self-Improver role cannot execute '{kind}'. Propose rules/prompts/tips under .hellogemini/ via Diff Approval Cards instead."
+        return f"ERROR: Self-Improver role cannot execute '{kind}'. Propose rules/prompts/tips under .fondpeace/ via Diff Approval Cards instead."
 
     feat_map = (session or {}).get("features") or {}
     hooks_cfg = rules_hooks_router.load_hooks_config(base_root) if feat_map.get("hooksAndAllowlist", True) else {"approval_mode": "auto-read", "allow_commands": []}
@@ -1084,9 +1084,9 @@ def tool(a, session=None, hooks=None, read_only=False):
         full_chk = safe(path, root=base_root)
         rel_chk = rel_path(full_chk, root=base_root)
         if is_protected_source_path(full_chk):
-            return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel_chk})."
+            return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel_chk})."
         if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel_chk):
-            return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel_chk})."
+            return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel_chk})."
         hunks = a.get("edits")
         if not hunks:
             if "find" in a and "replace" in a:
@@ -1126,7 +1126,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         full = safe(a["path"], root=base_root)
         rel = rel_path(full, root=base_root)
         if is_protected_source_path(full):
-            return f"ERROR: Protected source guard: cannot delete HelloGemini extension or sidecar source files ({rel})."
+            return f"ERROR: Protected source guard: cannot delete FondPeace extension or sidecar source files ({rel})."
         if getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("delete", {"path": rel})
             if not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya" and session is not None:
@@ -1167,7 +1167,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
         sub = parts[0].lower() if parts else "status"
         if sub == "push" or any(p.lower() == "push" for p in parts):
-            return "ERROR: 'git push' is never executed automatically by HelloGemini Agent for safety. Push manually after reviewing your commits."
+            return "ERROR: 'git push' is never executed automatically by FondPeace Agent for safety. Push manually after reviewing your commits."
 
         allowed_ro = {"status", "diff", "log", "show", "branch"}
         if sub in allowed_ro:
@@ -1207,7 +1207,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         if not cmd:
             return "ERROR: 'run' requires 'command'."
         if improver.is_protected_source_command(cmd, SELF_DIR, EXTENSION_ROOT):
-            return f"ERROR: Protected source guard: shell commands targeting HelloGemini extension or sidecar source code are blocked: {cmd}"
+            return f"ERROR: Protected source guard: shell commands targeting FondPeace extension or sidecar source code are blocked: {cmd}"
         blocked_pat = is_blocked_risky_command(cmd)
         if blocked_pat:
             hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
@@ -1247,7 +1247,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         if not cmd:
             return "ERROR: 'start_bg' ke liye 'command' chahiye"
         if improver.is_protected_source_command(cmd, SELF_DIR, EXTENSION_ROOT):
-            return f"ERROR: Protected source guard: commands targeting HelloGemini extension or sidecar source code are blocked: {cmd}"
+            return f"ERROR: Protected source guard: commands targeting FondPeace extension or sidecar source code are blocked: {cmd}"
         blocked_pat = is_blocked_risky_command(cmd)
         if blocked_pat:
             hooks.emit("risk", {"command": cmd, "blocked": True, "pattern": blocked_pat})
@@ -1403,13 +1403,13 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
     if is_protected_source_path(full):
-        return f"ERROR: Protected source guard: HelloGemini Agent cannot modify its own extension or sidecar source code ({rel})."
+        return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel})."
     if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
-        return f"ERROR: Self-Improver role can only propose changes to .hellogemini/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
+        return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     old_raw = hooks.vscode_tool_call("read_raw", {"path": rel, "allow_missing": True})
     if isinstance(old_raw, str) and old_raw.startswith("ERROR:"):
         return old_raw
-    existed = old_raw is not None and old_raw != "__HELLOGEMINI_FILE_NOT_FOUND__"
+    existed = old_raw is not None and old_raw != "__FONDPEACE_FILE_NOT_FOUND__" and old_raw != "__HELLOGEMINI_FILE_NOT_FOUND__"
     old_norm = (old_raw or "").replace("\r\n", "\n") if existed else ""
     new_norm = str(new_text).replace("\r\n", "\n")
     if existed and old_norm == new_norm:
@@ -1579,6 +1579,7 @@ def index_workspace_symbols(root=None, query=""):
 
 # ---------- Context, Compaction, Subagent & Verifier ----------
 RULE_CANDIDATE_FILES = (
+    ".fondpeace/rules.md",
     ".hellogemini/rules.md",
     "AGENTS.md",
     "GEMINI.md",

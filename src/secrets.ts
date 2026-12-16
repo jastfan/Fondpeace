@@ -16,7 +16,8 @@ export const SECRET_KEY_SPECS: SecretKeySpec[] = [
   { envVar: "LMSTUDIO_API_KEY", label: "LM Studio API Key (Optional)", providerId: "lmstudio", placeholder: "lm-studio (usually blank)" },
 ];
 
-const STORAGE_KEY = "hellogemini.apiKeys.v1";
+const STORAGE_KEY = "fondpeace.apiKeys.v1";
+const LEGACY_STORAGE_KEY = "hellogemini.apiKeys.v1";
 
 function maskSecret(val: string): string {
   const s = val.trim();
@@ -30,7 +31,7 @@ export class SecretManager {
 
   async getAllKeys(): Promise<Record<string, string>> {
     try {
-      const raw = await this.secrets.get(STORAGE_KEY);
+      const raw = (await this.secrets.get(STORAGE_KEY)) || (await this.secrets.get(LEGACY_STORAGE_KEY));
       if (!raw) return {};
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
@@ -67,10 +68,11 @@ export class SecretManager {
 
   async clearAllKeys(): Promise<void> {
     await this.secrets.delete(STORAGE_KEY);
+    await this.secrets.delete(LEGACY_STORAGE_KEY);
   }
 
   getEndpointEnv(): Record<string, string> {
-    const cfg = vscode.workspace.getConfiguration("hellogemini");
+    const cfg = vscode.workspace.getConfiguration("fondpeace");
     return {
       OPENROUTER_API_BASE: String(cfg.get<string>("openrouterBaseUrl") || "https://openrouter.ai/api/v1").trim(),
       LMSTUDIO_HOST: String(cfg.get<string>("lmstudioBaseUrl") || "http://localhost:1234").trim(),
