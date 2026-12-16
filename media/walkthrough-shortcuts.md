@@ -6,4 +6,4 @@
 - **`Ctrl+Shift+M`** — Open Model Hub
 - **`Ctrl+Alt+S`** — Keyboard Cheat Sheet
 
-Switch anytime between **HelloGemini Dark**, **HelloGemini Light**, and **HelloGemini High Contrast**.
+Switch anytime between **FondPeace Dark**, **FondPeace Light**, and **FondPeace High Contrast**.

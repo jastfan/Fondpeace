@@ -22,7 +22,7 @@ import smart_apply
 import worktree_manager
 
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
-STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
+STATE_DIR = os.environ.get("FONDPEACE_STATE_DIR") or os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 os.makedirs(STATE_DIR, exist_ok=True)
 UI_HTML = os.path.join(SELF_DIR, "web_ui.html")
 WORKSPACES_FILE = os.path.join(STATE_DIR, ".workspaces.json")
@@ -189,7 +189,7 @@ class WebRuntime:
         self.pending = {}
         self.pending_tools = {}
         self.pending_questions = {}
-        self.vscode_tools = os.environ.get("HELLOGEMINI_VSCODE_TOOLS") == "1"
+        self.vscode_tools = (os.environ.get("FONDPEACE_VSCODE_TOOLS") or os.environ.get("HELLOGEMINI_VSCODE_TOOLS")) == "1"
         self.hooks = WebHooks(self)
         if g.ENV_KEYS and not g.STATE["models"]:
             g.STATE["models"] = list(g.PREFERRED_MODELS)
@@ -1266,7 +1266,7 @@ def make_handler(rt):
 
             if path == "/api/composer/propose":
                 if not (rt.state.get("features") or {}).get("composerReview", True):
-                    self._send_json(403, {"ok": False, "error": "Feature flag hellogemini.features.composerReview is disabled."})
+                    self._send_json(403, {"ok": False, "error": "Feature flag fondpeace.features.composerReview is disabled."})
                     return
                 goal = str(body.get("goal") or "Multi-file Composer Refactor").strip()
                 edits = body.get("edits") if isinstance(body.get("edits"), list) else []
@@ -1286,7 +1286,7 @@ def make_handler(rt):
 
             if path == "/api/composer/hunk":
                 cid = str(body.get("id") or "").strip()
-                rel_p = str(body.get("path") or "").replace("\\", "/").lstrip("./")
+                rel_p = re.sub(r"^(?:\./)+", "", str(body.get("path") or "").replace("\\", "/")).lstrip("/")
                 hid = str(body.get("hunk_id") or "").strip()
                 status = str(body.get("status") or "").strip().lower()
                 cs = composer_shadow.update_hunk_decision(cid, rel_p, hid, status)
@@ -1298,7 +1298,7 @@ def make_handler(rt):
 
             if path == "/api/composer/shadow_verify":
                 if not (rt.state.get("features") or {}).get("shadowVerify", True):
-                    self._send_json(403, {"ok": False, "error": "Feature flag hellogemini.features.shadowVerify is disabled."})
+                    self._send_json(403, {"ok": False, "error": "Feature flag fondpeace.features.shadowVerify is disabled."})
                     return
                 cid = str(body.get("id") or "").strip()
                 cs = composer_shadow.get_changeset(cid) if cid else None
@@ -1564,7 +1564,7 @@ def serve(root="workspace", port=8765, open_browser=False):
         raise RuntimeError(f"Ports {port}-{port + 9} par server bind nahi ho paaya")
 
     url = f"http://127.0.0.1:{chosen_port}/"
-    print(f"🌐 HelloGemini Pro Web Studio running at: {url}", flush=True)
+    print(f"🌐 FondPeace Pro Web Studio running at: {url}", flush=True)
     print(f"📂 Workspace: {rt.root}", flush=True)
     print(f"🔑 API Pool : {len(g.usable_keys())}/{len(g.STATE['keys'])} keys active | Top model: {g.STATE['models'][0] if g.STATE['models'] else 'auto'}", flush=True)
     print("Band karne ke liye Ctrl+C dabayein.", flush=True)

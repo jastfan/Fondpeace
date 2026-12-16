@@ -28,7 +28,7 @@ function stripFence(raw: string): string {
  * Cursor/Continue-style inline ghost-text autocomplete provider backed by
  * the sidecar fast completion endpoint (/api/complete).
  */
-export class HelloGeminiInlineCompletionProvider implements vscode.InlineCompletionItemProvider {
+export class FondPeaceInlineCompletionProvider implements vscode.InlineCompletionItemProvider {
   private debounceTimer?: NodeJS.Timeout;
   private pendingResolve?: (items: vscode.InlineCompletionItem[]) => void;
 
@@ -43,7 +43,7 @@ export class HelloGeminiInlineCompletionProvider implements vscode.InlineComplet
     _context: vscode.InlineCompletionContext,
     token: vscode.CancellationToken
   ): Promise<vscode.InlineCompletionItem[]> {
-    const enabled = vscode.workspace.getConfiguration("hellogemini").get<boolean>("inlineCompletions", true);
+    const enabled = vscode.workspace.getConfiguration("fondpeace").get<boolean>("inlineCompletions", true);
     if (!enabled) return [];
     if (document.uri.scheme !== "file" && document.uri.scheme !== "untitled") return [];
     if (isSecretFilePath(document.uri.fsPath)) return [];

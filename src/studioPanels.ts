@@ -23,23 +23,17 @@ export interface ControlCenterState {
   keyStatus: Array<{ providerId: string; label: string; envVar: string; configured: boolean; masked: string }>;
 }
 
-const BRAND_SVG = `<svg width="52" height="52" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+const BRAND_SVG = `<svg width="52" height="52" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <linearGradient id="hgG1" x1="16" y1="20" x2="112" y2="108" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="55%" stop-color="#3B82F6"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
-    </linearGradient>
-    <linearGradient id="hgG2" x1="64" y1="28" x2="64" y2="100" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E0F7FF"/>
-      <stop offset="60%" stop-color="#7DD3FC"/>
-      <stop offset="100%" stop-color="#0EA5E9"/>
+    <linearGradient id="fpHeroG" x1="12" y1="8" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4338CA"/>
+      <stop offset="52%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
     </linearGradient>
   </defs>
-  <path d="M44 26L14 64L44 102" stroke="url(#hgG1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M84 26L114 64L84 102" stroke="url(#hgG1)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M64 30L72 56L98 64L72 72L64 98L56 72L30 64L56 56Z" fill="url(#hgG2)"/>
-  <path d="M90 28L93 37L102 40L93 43L90 52L87 43L78 40L87 37Z" fill="#38BDF8"/>
+  <rect x="6" y="6" width="88" height="88" rx="22" fill="url(#fpHeroG)"/>
+  <path d="M23 27 H47 V35.5 H32.5 V45.5 H44.5 V54 H32.5 V73 H23 Z" fill="#FFFFFF"/>
+  <path fill-rule="evenodd" d="M52.5 27 H66.5 C75 27 80.5 32.5 80.5 41 C80.5 49.5 75 55 66.5 55 H62 V73 H52.5 Z M62 35.5 V46.5 H66 C69.8 46.5 71.8 44.5 71.8 41 C71.8 37.5 69.8 35.5 66 35.5 Z" fill="#BAE6FD"/>
 </svg>`;
 
 function sharedCss(): string {
@@ -119,8 +113,8 @@ export class StudioPanels implements vscode.Disposable {
       return;
     }
     this.welcomePanel = vscode.window.createWebviewPanel(
-      "hellogemini.welcome",
-      "Welcome — HelloGemini Studio",
+      "fondpeace.welcome",
+      "Welcome — FondPeace Studio",
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );
@@ -138,8 +132,8 @@ export class StudioPanels implements vscode.Disposable {
       return;
     }
     this.shortcutsPanel = vscode.window.createWebviewPanel(
-      "hellogemini.shortcuts",
-      "Keyboard Shortcuts — HelloGemini Studio",
+      "fondpeace.shortcuts",
+      "Keyboard Shortcuts — FondPeace Studio",
       vscode.ViewColumn.Beside,
       { enableScripts: true }
     );
@@ -158,8 +152,8 @@ export class StudioPanels implements vscode.Disposable {
       return;
     }
     this.settingsPanel = vscode.window.createWebviewPanel(
-      "hellogemini.settingsCenter",
-      "Control Center — HelloGemini Studio",
+      "fondpeace.settingsCenter",
+      "Control Center — FondPeace Studio",
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );
@@ -180,23 +174,23 @@ export class StudioPanels implements vscode.Disposable {
     if (action === "openFolder") {
       await vscode.commands.executeCommand("workbench.action.files.openFolder");
     } else if (action === "setApiKey") {
-      await vscode.commands.executeCommand("hellogemini.setApiKey");
+      await vscode.commands.executeCommand("fondpeace.setApiKey");
     } else if (action === "openModelHub") {
-      await vscode.commands.executeCommand("hellogemini.openModelHub");
+      await vscode.commands.executeCommand("fondpeace.openModelHub");
     } else if (action === "openAgentWorkspace") {
-      await vscode.commands.executeCommand("hellogemini.openAgentWorkspace");
+      await vscode.commands.executeCommand("fondpeace.openAgentWorkspace");
     } else if (action === "openChat") {
-      await vscode.commands.executeCommand("hellogemini.openChat");
+      await vscode.commands.executeCommand("fondpeace.openChat");
     } else if (action === "openShortcuts") {
       await this.openShortcuts();
     } else if (action === "openSettingsCenter") {
       await this.openSettingsCenter();
     } else if (action === "openRawSettings") {
-      await vscode.commands.executeCommand("workbench.action.openSettings", "@ext:hellogemini.hellogemini-agent");
+      await vscode.commands.executeCommand("workbench.action.openSettings", "@ext:fondpeace.fondpeace-agent");
     } else if (action === "setTheme" && payload.theme) {
       await vscode.workspace.getConfiguration("workbench").update("colorTheme", String(payload.theme), vscode.ConfigurationTarget.Global);
     } else if (action === "toggleWelcomeStartup") {
-      const cfg = vscode.workspace.getConfiguration("hellogemini");
+      const cfg = vscode.workspace.getConfiguration("fondpeace");
       await cfg.update("showWelcomeOnStartup", Boolean(payload.value), vscode.ConfigurationTarget.Global);
     } else if (action === "createRulesFile") {
       await this.createOrOpenRulesFile();
@@ -208,19 +202,19 @@ export class StudioPanels implements vscode.Disposable {
   private async createOrOpenRulesFile(): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.[0];
     if (!folder) {
-      void vscode.window.showWarningMessage("Open a workspace folder before creating .hellogemini/rules.md.");
+      void vscode.window.showWarningMessage("Open a workspace folder before creating .fondpeace/rules.md.");
       return;
     }
-    const rulesPath = path.join(folder.uri.fsPath, ".hellogemini", "rules.md");
+    const rulesPath = path.join(folder.uri.fsPath, ".fondpeace", "rules.md");
     if (!fs.existsSync(rulesPath)) {
       if (!vscode.workspace.isTrusted) {
-        void vscode.window.showWarningMessage("Restricted Mode: Creating .hellogemini/rules.md requires Workspace Trust.");
+        void vscode.window.showWarningMessage("Restricted Mode: Creating .fondpeace/rules.md requires Workspace Trust.");
         return;
       }
       fs.mkdirSync(path.dirname(rulesPath), { recursive: true });
       fs.writeFileSync(
         rulesPath,
-        "# Project Rules (HelloGemini Studio)\n\n- Keep changes minimal and well-tested.\n- Never commit secrets or API keys.\n",
+        "# FondPeace Workspace Agent Rules\n\n- Keep changes minimal and well-tested.\n- Never commit secrets or API keys.\n",
         "utf8"
       );
     }
@@ -244,16 +238,16 @@ export class StudioPanels implements vscode.Disposable {
 
   private buildWelcomeHtml(nonce: string, st: ControlCenterState): string {
     const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    const curTheme = esc(st.theme || "HelloGemini Dark");
+    const curTheme = esc(st.theme || "FondPeace Dark");
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
-<title>Welcome — HelloGemini Studio</title><style>${sharedCss()}</style></head><body>
+<title>Welcome — FondPeace Studio</title><style>${sharedCss()}</style></head><body>
 <div class="wrap">
   <div class="hero">
     ${BRAND_SVG}
     <div>
-      <h1>HelloGemini Studio</h1>
-      <p>AI-first code editor &amp; autonomous engineering workspace — local models, cloud BYOK, diff approvals &amp; multi-agent workflows.</p>
+      <h1>FondPeace Studio</h1>
+      <p>AI-first code editor &amp; 10-agent engineering workspace — local models, cloud BYOK, diff approvals &amp; multi-agent workflows.</p>
     </div>
   </div>
 
@@ -291,11 +285,11 @@ export class StudioPanels implements vscode.Disposable {
       <div class="row"><button data-act="setApiKey">Add Key</button><button data-act="openModelHub">Model Hub</button></div>
     </div>
     <div class="step">
-      <div><strong>Step 3 — Choose HelloGemini Studio Theme</strong><div style="color:var(--muted);font-size:12px;">Current: <code>${curTheme}</code></div></div>
+      <div><strong>Step 3 — Choose FondPeace Studio Theme</strong><div style="color:var(--muted);font-size:12px;">Current: <code>${curTheme}</code></div></div>
       <div class="row">
-        <button data-theme="HelloGemini Dark">Dark</button>
-        <button data-theme="HelloGemini Light">Light</button>
-        <button data-theme="HelloGemini High Contrast">High Contrast</button>
+        <button data-theme="FondPeace Dark">Dark</button>
+        <button data-theme="FondPeace Light">Light</button>
+        <button data-theme="FondPeace High Contrast">High Contrast</button>
       </div>
     </div>
     <div class="step">
@@ -328,12 +322,12 @@ export class StudioPanels implements vscode.Disposable {
   private buildShortcutsHtml(nonce: string): string {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
-<title>Shortcuts — HelloGemini Studio</title><style>${sharedCss()}</style></head><body>
+<title>Shortcuts — FondPeace Studio</title><style>${sharedCss()}</style></head><body>
 <div class="wrap">
   <div class="hero">${BRAND_SVG}<div><h1>Keyboard Shortcuts &amp; Command Reference</h1><p>Fast AI-first controls compatible with Cursor / Windsurf / Antigravity muscle memory.</p></div></div>
   <div class="card"><h3>Global Shortcuts</h3><table>
     <tr><th>Shortcut</th><th>Action</th><th>Description</th></tr>
-    <tr><td><kbd>Ctrl+L</kbd></td><td>Focus Chat Panel</td><td>Opens/focuses the HelloGemini Agent sidebar</td></tr>
+    <tr><td><kbd>Ctrl+L</kbd></td><td>Focus Chat Panel</td><td>Opens/focuses the FondPeace Agent sidebar</td></tr>
     <tr><td><kbd>Ctrl+I</kbd></td><td>Open Agent Workspace</td><td>Opens the full editor-tab Agent Workspace (Expanded/Compact)</td></tr>
     <tr><td><kbd>Ctrl+K</kbd></td><td>Inline Edit</td><td>Surgical selection/cursor edit previewed in <code>vscode.diff</code></td></tr>
     <tr><td><kbd>Ctrl+Shift+M</kbd></td><td>Model Hub</td><td>Opens Hugging Face GGUF search, RAM fit &amp; local model manager</td></tr>
@@ -367,7 +361,7 @@ export class StudioPanels implements vscode.Disposable {
       `<td><span class="badge ${k.configured ? "ok" : ""}">${k.configured ? "Configured (" + esc(k.masked) + ")" : "Not set"}</span></td>` +
       `<td><button data-act="setApiKey">Manage Keys</button></td></tr>`
     ).join("");
-    const rulesTxt = st.rulesFiles.length ? st.rulesFiles.map((r) => `<code>${esc(r)}</code>`).join(", ") : "None detected yet (.hellogemini/rules.md, AGENTS.md, .cursorrules, .windsurfrules)";
+    const rulesTxt = st.rulesFiles.length ? st.rulesFiles.map((r) => `<code>${esc(r)}</code>`).join(", ") : "None detected yet (.fondpeace/rules.md, AGENTS.md, .cursorrules, .windsurfrules)";
     const featEntries = Object.entries(st.features || {});
     const featHtml = featEntries.map(([fk, fv]) =>
       `<button data-feature="${esc(fk)}" class="${fv ? "primary" : ""}" style="font-size:11px;padding:4px 8px;">${esc(fk)}: ${fv ? "ON" : "OFF"}</button>`
@@ -375,12 +369,12 @@ export class StudioPanels implements vscode.Disposable {
     const pol = st.approvalPolicy || "manual-writes";
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
-<title>Control Center — HelloGemini Studio</title><style>${sharedCss()}</style></head><body>
+<title>Control Center — FondPeace Studio</title><style>${sharedCss()}</style></head><body>
 <div class="wrap">
-  <div class="hero">${BRAND_SVG}<div><h1>HelloGemini Control Center</h1><p>Unified settings hub for Keys, Models, Modes, Approvals, Feature Flags, Project Rules &amp; Themes.</p></div></div>
+  <div class="hero">${BRAND_SVG}<div><h1>FondPeace Control Center</h1><p>Unified settings hub for Keys, Models, Modes, Approvals, Feature Flags, Project Rules &amp; Themes.</p></div></div>
   <div class="grid">
     <div class="card"><h3>Theme &amp; Appearance</h3><p>Active: <code>${esc(st.theme)}</code></p>
-      <div class="row"><button data-theme="HelloGemini Dark">Dark</button><button data-theme="HelloGemini Light">Light</button><button data-theme="HelloGemini High Contrast">High Contrast</button></div>
+      <div class="row"><button data-theme="FondPeace Dark">Dark</button><button data-theme="FondPeace Light">Light</button><button data-theme="FondPeace High Contrast">High Contrast</button></div>
     </div>
     <div class="card"><h3>Approvals &amp; Trust</h3><p>Workspace: <code>${st.trusted ? "Trusted" : "Restricted Mode"}</code> · Policy: <code>${esc(pol)}</code></p>
       <div class="row">
@@ -394,14 +388,14 @@ export class StudioPanels implements vscode.Disposable {
     </div>
   </div>
   <div class="card">
-    <h3>Phase I Feature Flags (hellogemini.features.*)</h3>
+    <h3>Studio Feature Flags (fondpeace.features.*)</h3>
     <p>Toggle advanced Studio subsystems independently; changes persist in user settings and sync live to the sidecar.</p>
     <div class="row">${featHtml || '<span style="color:var(--muted);">Loading flags...</span>'}</div>
   </div>
   <div class="card">
     <h3>Active Project Rules</h3>
     <p>${rulesTxt}</p>
-    <div class="row"><button class="primary" data-act="createRulesFile">Open / Create .hellogemini/rules.md</button><button data-act="openAgentWorkspace">Open Agent Workspace</button><button data-act="openRawSettings">All Studio Settings (@ext:hellogemini)</button></div>
+    <div class="row"><button class="primary" data-act="createRulesFile">Open / Create .fondpeace/rules.md</button><button data-act="openAgentWorkspace">Open Agent Workspace</button><button data-act="openRawSettings">All Studio Settings (@ext:fondpeace)</button></div>
   </div>
   <div class="card"><h3>API Keys (OS SecretStorage)</h3><table><tr><th>Provider</th><th>Status</th><th>Action</th></tr>${keysRows}</table></div>
 </div>

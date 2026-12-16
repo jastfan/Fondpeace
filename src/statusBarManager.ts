@@ -22,7 +22,7 @@ function fmtTokens(n: number): string {
 }
 
 /**
- * Coordinates HelloGemini Studio's right-side status bar telemetry pills
+ * Coordinates FondPeace Studio's right-side status bar telemetry pills
  * (Health, Mode/Role, Provider/Model, Approvals Policy, Token counter).
  */
 export class StatusBarManager implements vscode.Disposable {
@@ -51,11 +51,11 @@ export class StatusBarManager implements vscode.Disposable {
     this.approvalItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 102);
     this.tokenItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
 
-    this.healthItem.command = "hellogemini.openAgentWorkspace";
-    this.modelItem.command = "hellogemini.selectModelQuick";
-    this.modeItem.command = "hellogemini.selectModeQuick";
-    this.approvalItem.command = "hellogemini.toggleApprovalMode";
-    this.tokenItem.command = "hellogemini.openSettingsCenter";
+    this.healthItem.command = "fondpeace.openAgentWorkspace";
+    this.modelItem.command = "fondpeace.selectModelQuick";
+    this.modeItem.command = "fondpeace.selectModeQuick";
+    this.approvalItem.command = "fondpeace.toggleApprovalMode";
+    this.tokenItem.command = "fondpeace.openSettingsCenter";
 
     for (const item of [this.healthItem, this.modelItem, this.modeItem, this.approvalItem, this.tokenItem]) {
       item.show();
@@ -83,16 +83,16 @@ export class StatusBarManager implements vscode.Disposable {
   private render(): void {
     const s = this.snap;
     if (s.sidecarStatus === "ready" && s.port) {
-      this.healthItem.text = `$(sparkle) HelloGemini :${s.port}`;
-      this.healthItem.tooltip = `HelloGemini Sidecar Online (127.0.0.1:${s.port}, pid ${s.pid ?? "?"}) — Click to open Agent Workspace (Ctrl+I)`;
+      this.healthItem.text = `$(sparkle) FondPeace :${s.port}`;
+      this.healthItem.tooltip = `FondPeace Sidecar Online (127.0.0.1:${s.port}, pid ${s.pid ?? "?"}) — Click to open Agent Workspace (Ctrl+I)`;
       this.healthItem.backgroundColor = undefined;
     } else if (s.sidecarStatus === "starting") {
-      this.healthItem.text = "$(sync~spin) HelloGemini";
-      this.healthItem.tooltip = "Starting HelloGemini Python sidecar...";
+      this.healthItem.text = "$(sync~spin) FondPeace";
+      this.healthItem.tooltip = "Starting FondPeace Python sidecar...";
       this.healthItem.backgroundColor = undefined;
     } else {
-      this.healthItem.text = "$(warning) HelloGemini: Offline";
-      this.healthItem.tooltip = "Sidecar offline — Click to open Agent Workspace or run HelloGemini: Restart Sidecar";
+      this.healthItem.text = "$(warning) FondPeace: Offline";
+      this.healthItem.tooltip = "Sidecar offline — Click to open Agent Workspace or run FondPeace: Restart Sidecar";
       this.healthItem.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
     }
 
@@ -125,7 +125,7 @@ export class StatusBarManager implements vscode.Disposable {
 
     const costSuffix = s.costUsd && s.costUsd > 0 ? ` · $${s.costUsd.toFixed(4)}` : "";
     this.tokenItem.text = `$(pulse) Tok: ${fmtTokens(s.tokens)}${costSuffix}`;
-    this.tokenItem.tooltip = `Session Tokens: ${s.tokens}${costSuffix} — Click to open HelloGemini Control Center`;
+    this.tokenItem.tooltip = `Session Tokens: ${s.tokens}${costSuffix} — Click to open FondPeace Control Center`;
   }
 
   dispose(): void {

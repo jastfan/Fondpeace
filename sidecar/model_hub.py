@@ -1,4 +1,4 @@
-"""Local Model Hub backend for HelloGemini Studio.
+"""Local Model Hub backend for FondPeace Studio.
 
 Provides Hugging Face GGUF discovery, hardware RAM/VRAM/disk fit analysis,
 server detection, and download/load/unload/delete orchestration across
@@ -22,7 +22,7 @@ import urllib.request
 
 HF_API_BASE = "https://huggingface.co"
 HF_SEARCH_URL = HF_API_BASE + "/api/models"
-UA_HEADER = "HelloGemini-ModelHub/0.6"
+UA_HEADER = "FondPeace-ModelHub/1.0"
 
 TOOL_MODEL_HINTS = (
     "qwen2.5", "qwen3", "llama-3.1", "llama3.1", "llama-3.2", "llama3.2",

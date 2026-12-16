@@ -188,7 +188,7 @@ def _index_single_file(conn, rel, text, mtime, embed_host="", embed_model="", ma
 def reindex_file(rel, root, read_fn=None):
     """Incrementally reindex a single saved file cleanly."""
     base_root = os.path.realpath(root)
-    rel_clean = str(rel).replace("\\", "/").lstrip("./")
+    rel_clean = re.sub(r"^(?:\./)+", "", str(rel).replace("\\", "/")).lstrip("/")
     full = os.path.realpath(os.path.join(base_root, rel_clean))
     if not os.path.isfile(full):
         return {"ok": False, "error": "file not found"}

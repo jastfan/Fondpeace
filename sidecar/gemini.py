@@ -40,7 +40,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 SELF = os.path.abspath(__file__)
 ROOT = os.path.dirname(SELF)
-STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or ROOT
+STATE_DIR = os.environ.get("FONDPEACE_STATE_DIR") or os.environ.get("HELLOGEMINI_STATE_DIR") or ROOT
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 CACHE = os.path.join(STATE_DIR, ".ai_cache.json")
 BACKUP = os.path.join(STATE_DIR, ".ai_backup")
@@ -138,7 +138,7 @@ def _add_keys(value):
 
 
 def load_env():
-    if os.environ.get("HELLOGEMINI_NO_DOTENV") != "1":
+    if (os.environ.get("FONDPEACE_NO_DOTENV") or os.environ.get("HELLOGEMINI_NO_DOTENV")) != "1":
         seen = []
         for folder in (ROOT, os.getcwd()):
             p = os.path.join(folder, ".env")
@@ -325,7 +325,7 @@ def setup():
             return
         if not STATE["models"] and ENV_KEYS:
             STATE["models"] = list(PREFERRED_MODELS)
-        no_dotenv = os.environ.get("HELLOGEMINI_NO_DOTENV") == "1"
+        no_dotenv = (os.environ.get("FONDPEACE_NO_DOTENV") or os.environ.get("HELLOGEMINI_NO_DOTENV")) == "1"
         keys = [{"key": key, "label": f"key{i}" if no_dotenv else f"key{i} …{key[-4:]}", "mode": None, "ok": None,
                  "status": 0, "why": "", "models": []} for i, key in enumerate(ENV_KEYS, 1)]
         ths = [threading.Thread(target=_check_key, args=(k,), daemon=True) for k in keys]

@@ -97,7 +97,7 @@ def create_changeset(goal, file_edits, root, read_fn=None):
     tot_adds = 0
     tot_rems = 0
     for item in (file_edits or []):
-        rel = str(item.get("path") or "").replace("\\", "/").lstrip("./")
+        rel = re.sub(r"^(?:\./)+", "", str(item.get("path") or "").replace("\\", "/")).lstrip("/")
         if not rel:
             continue
         new_text = str(item.get("new_content") or item.get("content") or "").replace("\r\n", "\n")
@@ -216,7 +216,7 @@ def verify_shadow_changes(root, candidate_files, check_command="", untrusted=Fal
                     pass
 
         for rel, content in (candidate_files or {}).items():
-            clean_rel = str(rel).replace("\\", "/").lstrip("./")
+            clean_rel = re.sub(r"^(?:\./)+", "", str(rel).replace("\\", "/")).lstrip("/")
             dst_f = os.path.realpath(os.path.join(shadow_dir, clean_rel))
             if not (dst_f == os.path.realpath(shadow_dir) or dst_f.startswith(os.path.realpath(shadow_dir) + os.sep)):
                 return {"ok": False, "verified": False, "status": "fails", "summary": f"fails: Invalid shadow path {rel}", "checks": [], "duration_ms": 0}

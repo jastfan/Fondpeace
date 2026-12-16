@@ -10,9 +10,9 @@ ALLOWED_IMPROVER_FILES = {"agents.md", ".aiignore"}
 
 
 def resolve_extension_root(self_dir, env=None):
-    """Identify the HelloGemini extension root directory to keep extension/sidecar code read-only."""
+    """Identify the FondPeace extension root directory to keep extension/sidecar code read-only."""
     src_env = env if env is not None else os.environ
-    explicit = str(src_env.get("HELLOGEMINI_EXTENSION_ROOT") or "").strip()
+    explicit = str(src_env.get("FONDPEACE_EXTENSION_ROOT") or src_env.get("HELLOGEMINI_EXTENSION_ROOT") or "").strip()
     if explicit and os.path.isdir(explicit):
         return os.path.realpath(explicit)
     sd = os.path.realpath(self_dir)
@@ -22,7 +22,8 @@ def resolve_extension_root(self_dir, env=None):
         if os.path.isfile(pkg):
             try:
                 data = json.loads(open(pkg, encoding="utf-8", errors="replace").read())
-                if "hellogemini" in str(data.get("name") or "").lower():
+                pkg_name = str(data.get("name") or "").lower()
+                if "fondpeace" in pkg_name or "hellogemini" in pkg_name:
                     return os.path.realpath(cand)
             except Exception:
                 pass
@@ -65,11 +66,11 @@ def is_protected_source_command(cmd, self_dir, ext_root=None):
 
 
 def is_allowed_improver_target(rel_path):
-    """Restrict Self-Improver writes strictly to .hellogemini/*.md|txt|json or AGENTS.md config files."""
-    norm = str(rel_path or "").replace("\\", "/").lstrip("./").lower()
+    """Restrict Self-Improver writes strictly to .fondpeace/*.md|txt|json, legacy .hellogemini/*, or AGENTS.md config files."""
+    norm = re.sub(r"^(?:\./)+", "", str(rel_path or "").replace("\\", "/")).lstrip("/").lower()
     if norm in ALLOWED_IMPROVER_FILES:
         return True
-    return bool(re.match(r"^\.hellogemini/[a-z0-9._-]+\.(md|txt|json)$", norm))
+    return bool(re.match(r"^\.(fondpeace|hellogemini)/[a-z0-9._-]+\.(md|txt|json)$", norm))
 
 
 def _load_session_files(log_dir):
@@ -270,8 +271,25 @@ def _build_suggestion(sid, category, title, reason, target_path, new_body, ws_ro
     }
 
 
+def _strip_managed_rules_sections(text):
+    """Remove all repeated managed workspace rules blocks while preserving custom user sections."""
+    lines = str(text or "").replace("\r\n", "\n").splitlines()
+    kept = []
+    skipping = False
+    for ln in lines:
+        s = ln.strip()
+        if s in ("# HelloGemini Workspace Agent Rules", "# FondPeace Workspace Agent Rules"):
+            skipping = True
+            continue
+        if skipping and ln.startswith("# ") and not ln.startswith("##"):
+            skipping = False
+        if not skipping:
+            kept.append(ln)
+    return "\n".join(kept).strip()
+
+
 def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
-    """Synthesize concrete, approval-gated .hellogemini/* improvement suggestions from audit logs."""
+    """Synthesize concrete, approval-gated .fondpeace/* improvement suggestions from audit logs."""
     m = compute_metrics(log_dir, history_entries=history_entries)
     out = []
 
@@ -286,19 +304,17 @@ def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
         top_act = ", ".join(f"{f['action']} ({f['count']}x)" for f in m["top_failures"][:3])
         rules_bullets.append(f"- Watch frequent error actions ({top_act}): inspect parameters and paths carefully first.")
 
-    cur_rules = _read_ws_file(workspace_root, ".hellogemini/rules.md")
-    rules_block = "# HelloGemini Workspace Agent Rules\n\n" + "\n".join(rules_bullets)
-    if cur_rules.strip() and "# HelloGemini Workspace Agent Rules" not in cur_rules:
-        merged_rules = cur_rules.rstrip() + "\n\n" + rules_block
-    else:
-        merged_rules = rules_block
+    cur_rules = _read_ws_file(workspace_root, ".fondpeace/rules.md") or _read_ws_file(workspace_root, ".hellogemini/rules.md")
+    custom_prefix = _strip_managed_rules_sections(cur_rules)
+    rules_block = "# FondPeace Workspace Agent Rules\n\n" + "\n".join(rules_bullets)
+    merged_rules = f"{custom_prefix}\n\n{rules_block}" if custom_prefix else rules_block
 
     s1 = _build_suggestion(
         "sug-rules-md",
         "rules.md",
-        "Update .hellogemini/rules.md from audit telemetry",
+        "Update .fondpeace/rules.md from audit telemetry",
         f"Observed {m['tasks']} task(s), {m['errors']} step error(s), {m['loop_hits']} loop-guard hit(s).",
-        ".hellogemini/rules.md",
+        ".fondpeace/rules.md",
         merged_rules,
         workspace_root,
     )
@@ -306,7 +322,7 @@ def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
         out.append(s1)
 
     prompt_lines = [
-        "# HelloGemini Prompt & Retry Guidance",
+        "# FondPeace Prompt & Retry Guidance",
         "",
         "Use these prompt patterns to maximize first-pass task success:",
         "- Include exact target paths with `@file` mentions and `@problems` / `@git` context chips.",
@@ -317,9 +333,9 @@ def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
     s2 = _build_suggestion(
         "sug-prompts-md",
         "prompt_tweak",
-        "Save high-signal prompt tweaks in .hellogemini/prompts.md",
+        "Save high-signal prompt tweaks in .fondpeace/prompts.md",
         f"Current retry/error rate: {m['retry_rate']}% across {m['steps']} recorded tool steps.",
-        ".hellogemini/prompts.md",
+        ".fondpeace/prompts.md",
         "\n".join(prompt_lines),
         workspace_root,
     )
@@ -336,9 +352,9 @@ def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
     s3 = _build_suggestion(
         "sug-model-tips-md",
         "model_tip",
-        "Record per-model performance tips in .hellogemini/model-tips.md",
+        "Record per-model performance tips in .fondpeace/model-tips.md",
         f"Tracked {len(m['per_model'])} provider/model configuration(s) in audit logs.",
-        ".hellogemini/model-tips.md",
+        ".fondpeace/model-tips.md",
         "\n".join(tips_lines),
         workspace_root,
     )

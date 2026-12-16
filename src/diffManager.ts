@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-export const DIFF_SCHEME = "hellogemini-diff";
+export const DIFF_SCHEME = "fondpeace-diff";
 
 export interface ProposeDiffOptions {
   id: string;
@@ -81,7 +81,7 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
     this.uriToId.set(rightUri.toString(), opts.id);
     this.uriToId.set(leftUri.toString(), opts.id);
 
-    const title = opts.title || `HelloGemini Diff: ${opts.relPath}`;
+    const title = opts.title || `FondPeace Diff: ${opts.relPath}`;
 
     return new Promise<"applied" | "rejected">((resolve) => {
       const entry: PendingDiffEntry = {
@@ -269,7 +269,7 @@ export class DiffManager implements vscode.TextDocumentContentProvider, vscode.D
     this.onDidChangePendingEmitter.fire(pending);
     const hasPending = pending.length > 0;
     try {
-      await vscode.commands.executeCommand("setContext", "hellogemini.hasPendingDiff", hasPending);
+      await vscode.commands.executeCommand("setContext", "fondpeace.hasPendingDiff", hasPending);
     } catch {
       // Ignore context update failures
     }
