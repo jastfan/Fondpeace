@@ -8,7 +8,7 @@ import { CheckpointManager } from "./checkpointStore";
 import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
 import { AgentMode, AgentRole, normalizeRole, SessionStore } from "./sessionStore";
-import { SidecarClient, SidecarHealth } from "./sidecarClient";
+import { readFeatureFlags, SidecarClient, SidecarHealth } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
 
 interface ActiveEditorSummary {
@@ -33,6 +33,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private readonly store: SessionStore;
   private activeTaskRunning = false;
   private cachedTokens = 0;
+  private cachedCostUsd = 0;
   private cachedRulesFiles: string[] = [];
   private selDebounce?: NodeJS.Timeout;
   private readonly favStorageKey = "hellogemini.favoriteModels.v1";
@@ -159,10 +160,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       if (Array.isArray(data.edited) && data.edited.length > 0) {
         metaParts.push("edited: " + data.edited.map(String).join(", "));
       }
+      if (typeof data.cost_usd === "number" && data.cost_usd > 0) {
+        metaParts.push("$" + data.cost_usd.toFixed(4));
+      }
       this.store.recordAssistantDone(String(data.message || ""), metaParts.filter(Boolean).join(" • "));
       const tu = data.token_usage as { total?: number } | undefined;
       if (tu && typeof tu.total === "number") {
         this.cachedTokens = tu.total;
+      }
+      if (typeof data.session_cost_usd === "number") {
+        this.cachedCostUsd = data.session_cost_usd;
+      } else if (typeof data.cost_usd === "number") {
+        this.cachedCostUsd += data.cost_usd;
       }
       this.emitStateChanged();
     } else if (type === "error") {
@@ -195,6 +204,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     provider: string;
     model: string;
     tokens: number;
+    costUsd: number;
     approvalPolicy: string;
     rulesFiles: string[];
   } {
@@ -205,6 +215,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       provider: this.selectedProvider,
       model: this.selectedModel,
       tokens: this.cachedTokens,
+      costUsd: this.cachedCostUsd,
       approvalPolicy,
       rulesFiles: this.cachedRulesFiles.slice(),
     };
@@ -477,7 +488,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private async getMentionCandidates(queryRaw: string): Promise<Array<{ path: string; kind: "file" | "folder" | "context" }>> {
     const q = queryRaw.trim().toLowerCase().replace(/\\/g, "/");
     const items: Array<{ path: string; kind: "file" | "folder" | "context"; score: number }> = [];
-    for (const ctxTag of ["codebase", "diff", "problems", "git", "terminal"]) {
+    for (const ctxTag of ["codebase", "docs", "web", "diff", "problems", "git", "terminal"]) {
       if (!q || ctxTag.startsWith(q) || ctxTag.includes(q)) {
         items.push({ path: ctxTag, kind: "context", score: ctxTag.startsWith(q) ? 1 : 15 });
       }
@@ -704,7 +715,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         port: this.sidecar.getPort(),
         pid: health.pid ?? this.sidecar.getPid(),
       });
+      const hRec = health as unknown as Record<string, unknown>;
       this.cachedTokens = Number((health.token_usage as { total?: number } | undefined)?.total ?? this.cachedTokens ?? 0);
+      this.cachedCostUsd = Number(hRec.cost_usd ?? this.cachedCostUsd ?? 0);
       this.cachedRulesFiles = Array.isArray(health.rules_files) ? health.rules_files : [];
       this.emitStateChanged();
       this.post({
@@ -714,6 +727,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         keyStatus,
         endpoints,
         tokenUsage: health.token_usage || null,
+        costUsd: this.cachedCostUsd,
+        features: readFeatureFlags(),
+        ram: hRec.ram || null,
+        indexStatus: hRec.index_status || null,
+        hooksConfig: hRec.hooks || null,
+        customCommands: hRec.commands || [],
         checkpoints: this.checkpoints.getSummary(),
         checkpointsList: this.checkpoints.listCheckpoints(),
         pendingDiffs: this.diffManager.listPending(),
@@ -802,6 +821,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           auto_writes: false,
           native_tools: nativeTools,
           untrusted: !vscode.workspace.isTrusted,
+          features: readFeatureFlags(),
           active_context: activePayload,
           extra_mentions: Object.keys(extraMentions).length ? extraMentions : undefined,
           images: cleanImgs.length ? cleanImgs : undefined,
@@ -1385,6 +1405,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
           auto_writes: false,
           native_tools: nativeTools,
           untrusted: false,
+          features: readFeatureFlags(),
         });
       } catch (err) {
         this.activeTaskRunning = false;
@@ -1442,6 +1463,285 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         // Ignore offline
       }
       this.post({ type: "improveChatReady", role: this.selectedRole, mode: this.selectedMode });
+      return;
+    }
+
+    if (t === "studioAdvancedLoad") {
+      try {
+        const activeRel = this.getActiveEditorPayload(false).summary?.relPath || "";
+        const [comp, idx, mems, hks, wts, arts, rules] = await Promise.all([
+          this.sidecar.request("GET", "/api/composer/list", undefined, 5000).catch(() => ({ changesets: [] })),
+          this.sidecar.request("GET", "/api/index/status", undefined, 5000).catch(() => ({ ok: false })),
+          this.sidecar.request("GET", "/api/memories", undefined, 5000).catch(() => ({ memories: [] })),
+          this.sidecar.request("GET", "/api/hooks", undefined, 5000).catch(() => ({ hooks: {} })),
+          this.sidecar.request("GET", "/api/worktrees", undefined, 5000).catch(() => ({ jobs: [], ram: null })),
+          this.sidecar.request("GET", "/api/artifacts", undefined, 5000).catch(() => ({ artifacts: [] })),
+          this.sidecar.request("GET", `/api/rules?active=${encodeURIComponent(activeRel)}`, undefined, 5000).catch(() => ({ files: [] })),
+        ]);
+        this.post({ type: "studioAdvancedState", composer: comp, index: idx, memories: mems, hooks: hks, worktrees: wts, artifacts: arts, rules });
+      } catch (err) {
+        this.post({ type: "chatError", message: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "composerPropose") {
+      try {
+        const data = await this.sidecar.request<Record<string, unknown>>("POST", "/api/composer/propose", {
+          goal: String(msg.goal || "Composer Multi-File Refactor"),
+          edits: Array.isArray(msg.edits) ? msg.edits : [],
+          shadow_verify: msg.shadow_verify !== false,
+          check_command: String(msg.check_command || ""),
+          untrusted: !vscode.workspace.isTrusted,
+        }, 15000);
+        this.post({ type: "composerState", activeChangeset: data.changeset || null });
+      } catch (err) {
+        this.post({ type: "composerState", error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "composerHunkDecision") {
+      try {
+        const data = await this.sidecar.request<Record<string, unknown>>("POST", "/api/composer/hunk", {
+          id: String(msg.id || ""),
+          path: String(msg.path || ""),
+          hunk_id: String(msg.hunk_id || ""),
+          status: String(msg.status || "accepted"),
+        }, 8000);
+        this.post({ type: "composerState", activeChangeset: data.changeset || null });
+      } catch (err) {
+        this.post({ type: "composerState", error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "composerShadowVerify") {
+      try {
+        const data = await this.sidecar.request<Record<string, unknown>>("POST", "/api/composer/shadow_verify", {
+          id: String(msg.id || ""),
+          check_command: String(msg.check_command || ""),
+          untrusted: !vscode.workspace.isTrusted,
+        }, 30000);
+        this.post({ type: "composerState", activeChangeset: data.changeset || null, shadow: data.shadow || null });
+      } catch (err) {
+        this.post({ type: "composerState", error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "composerApply") {
+      if (!vscode.workspace.isTrusted) {
+        this.post({ type: "composerState", error: "Restricted Mode: Apply requires Workspace Trust." });
+        return;
+      }
+      const cid = String(msg.id || "");
+      try {
+        const listRes = await this.sidecar.request<{ changesets?: Array<Record<string, unknown>> }>("GET", "/api/composer/list", undefined, 5000);
+        const cs = (listRes.changesets || []).find((c) => String(c.id || "") === cid) as {
+          goal?: string;
+          files?: Array<{ path: string; is_new?: boolean; old_content?: string }>;
+        } | undefined;
+        if (cs && Array.isArray(cs.files)) {
+          this.checkpoints.beginTask(`Composer: ${cs.goal || cid}`);
+          for (const f of cs.files) {
+            this.checkpoints.recordBeforeWrite(f.path, !f.is_new, String(f.old_content || ""));
+          }
+        }
+        const applyRes = await this.sidecar.request<Record<string, unknown>>("POST", "/api/composer/apply", {
+          id: cid,
+          untrusted: false,
+        }, 20000);
+        this.checkpoints.endTask();
+        this.post({ type: "composerApplyResult", data: applyRes });
+        await this.refreshHydration();
+      } catch (err) {
+        this.checkpoints.endTask();
+        this.post({ type: "composerState", error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "indexReindex") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/index/reindex", {}, 30000);
+        this.post({ type: "indexStatusResult", data });
+      } catch (err) {
+        this.post({ type: "indexStatusResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "indexDocsUrl") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/index/docs", { url: String(msg.url || "") }, 20000);
+        const status = await this.sidecar.request("GET", "/api/index/status", undefined, 5000).catch(() => null);
+        this.post({ type: "indexDocsResult", data, status });
+      } catch (err) {
+        this.post({ type: "indexDocsResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "memorySave") {
+      const key = String(msg.key || "").trim();
+      const content = String(msg.content || "").trim();
+      if (!key || !content) return;
+      const choice = await vscode.window.showInformationMessage(
+        `Save persistent HelloGemini memory '${key}'?`,
+        { modal: true, detail: content },
+        "Save Memory"
+      );
+      if (choice !== "Save Memory") return;
+      try {
+        const data = await this.sidecar.request("POST", "/api/memories", { action: "save", approved: true, key, content }, 8000);
+        this.post({ type: "memoriesResult", data });
+      } catch (err) {
+        this.post({ type: "chatError", message: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "memoryDelete") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/memories", { action: "delete", key: String(msg.key || "") }, 8000);
+        this.post({ type: "memoriesResult", data });
+      } catch (err) {
+        this.post({ type: "chatError", message: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "hooksSave") {
+      if (!vscode.workspace.isTrusted) {
+        this.post({ type: "chatError", message: "Restricted Mode: editing hooks & allowlist disabled." });
+        return;
+      }
+      try {
+        const modeVal = String(msg.approval_mode || "auto-read");
+        const allowList = Array.isArray(msg.allow_commands)
+          ? msg.allow_commands
+          : String(msg.allow_commands || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const data = await this.sidecar.request("POST", "/api/hooks", {
+          approval_mode: modeVal,
+          pre_edit: String(msg.pre_edit || "").trim(),
+          post_edit: String(msg.post_edit || "").trim(),
+          allow_commands: allowList,
+        }, 8000);
+        const polMap: Record<string, string> = { "ask-every": "manual-all", "auto-safe": "auto-safe", "auto-read": "manual-writes" };
+        const pol = polMap[modeVal] || "manual-writes";
+        await vscode.workspace.getConfiguration("hellogemini").update("approvalPolicy", pol, vscode.ConfigurationTarget.Global);
+        this.post({ type: "hooksResult", data });
+        await this.refreshHydration();
+      } catch (err) {
+        this.post({ type: "chatError", message: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "worktreeSpawn") {
+      if (!vscode.workspace.isTrusted) {
+        this.post({ type: "worktreesResult", data: { ok: false, error: "Restricted Mode: worktrees disabled." } });
+        return;
+      }
+      try {
+        await this.sidecar.request("POST", "/api/worktrees/spawn", {
+          goal: String(msg.goal || ""),
+          provider: this.selectedProvider,
+          untrusted: false,
+        }, 12000);
+        const data = await this.sidecar.request("GET", "/api/worktrees", undefined, 5000);
+        this.post({ type: "worktreesResult", data });
+      } catch (err) {
+        this.post({ type: "worktreesResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "worktreeMerge") {
+      if (!vscode.workspace.isTrusted) {
+        this.post({ type: "worktreesResult", data: { ok: false, error: "Restricted Mode: merge disabled." } });
+        return;
+      }
+      try {
+        const res = await this.sidecar.request<Record<string, unknown>>("POST", "/api/worktrees/merge", { id: String(msg.id || "") }, 15000);
+        const data = await this.sidecar.request("GET", "/api/worktrees", undefined, 5000);
+        this.post({ type: "worktreesResult", data, notice: String(res.message || "Merged worktree") });
+        await this.refreshHydration();
+      } catch (err) {
+        this.post({ type: "worktreesResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "worktreeDiscard") {
+      try {
+        const res = await this.sidecar.request<Record<string, unknown>>("POST", "/api/worktrees/discard", { id: String(msg.id || "") }, 12000);
+        const data = await this.sidecar.request("GET", "/api/worktrees", undefined, 5000);
+        this.post({ type: "worktreesResult", data, notice: String(res.message || "Discarded worktree") });
+      } catch (err) {
+        this.post({ type: "worktreesResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "worktreesRefresh") {
+      try {
+        const [data, arts] = await Promise.all([
+          this.sidecar.request("GET", "/api/worktrees", undefined, 5000),
+          this.sidecar.request("GET", "/api/artifacts", undefined, 5000),
+        ]);
+        this.post({ type: "worktreesResult", data, artifacts: arts });
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    if (t === "artifactRead") {
+      try {
+        const res = await this.sidecar.request("GET", `/api/artifacts/file?task_id=${encodeURIComponent(String(msg.task_id || ""))}&file=${encodeURIComponent(String(msg.file || "plan.md"))}`, undefined, 5000);
+        this.post({ type: "artifactContent", data: res });
+      } catch (err) {
+        this.post({ type: "artifactContent", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "browserInspectUi") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/browser/inspect_ui", {
+          url: String(msg.url || ""),
+          path: "browser_inspect.png",
+        }, 35000);
+        this.post({ type: "browserInspectResult", data });
+      } catch (err) {
+        this.post({ type: "browserInspectResult", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "evalLoad") {
+      try {
+        const data = await this.sidecar.request("GET", "/api/eval", undefined, 8000);
+        this.post({ type: "evalState", data });
+      } catch (err) {
+        this.post({ type: "evalState", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
+
+    if (t === "evalRun") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/eval/run", {
+          provider: this.selectedProvider,
+          model: this.selectedModel,
+          live_llm: Boolean(msg.live_llm),
+        }, 45000);
+        this.post({ type: "evalState", data, ran: true });
+      } catch (err) {
+        this.post({ type: "evalState", data: { ok: false, error: err instanceof Error ? err.message : String(err) } });
+      }
       return;
     }
 

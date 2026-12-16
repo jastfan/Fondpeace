@@ -10,7 +10,7 @@ import providers
 
 
 class _ScopedReadOnlyHooks:
-    """Forwards read-only VS Code queries and emits scoped subagent telemetry without mutating UI."""
+    """Forwards read-only Studio queries and emits scoped subagent telemetry without mutating UI."""
 
     def __init__(self, parent_hooks):
         self._p = parent_hooks

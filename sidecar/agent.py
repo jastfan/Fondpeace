@@ -7,12 +7,18 @@ Usage:
 """
 import ast, atexit, base64, collections, concurrent.futures, difflib, json, mimetypes, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 import browser_agent
+import composer_shadow
 import gemini as g
 import improver
+import index_v2
+import next_edit
 import orchestrator
 import providers
+import resource_guard
+import rules_hooks_router
 import smart_apply
 import web_search
+import worktree_manager
 
 g.HEDGE_AFTER, g.MAX_PARALLEL = 8, 2           # normal fast reply = 1 req; >8s stall -> parallel diverse race
 g.TIMEOUT = 25                                  # avoid 30-90s stalls on busy endpoints
@@ -532,6 +538,13 @@ def save_file(path, new_text, session=None, hooks=None, root=None):
     hooks.emit("diff", {"path": rel, "lines": diff, "diff_text": diff_text, "truncated": max(0, len(diff) - 160)})
     if not hooks.confirm("file_write", f"{rel} likhun?", details=diff_text, allow_all=True, force_manual=False, session=session):
         return "user ne mana kiya"
+    feat_map = (session or {}).get("features") or {}
+    if feat_map.get("hooksAndAllowlist", True):
+        pre = rules_hooks_router.run_edit_hooks("pre_edit", rel, base_root, untrusted=bool((session or {}).get("untrusted")), blocked_fn=is_blocked_risky_command)
+        if pre.get("logs"):
+            hooks.emit("info", {"message": "\n".join(pre["logs"])})
+        if pre.get("vetoed"):
+            return "ERROR: Pre-edit hook vetoed write:\n" + "\n".join(pre.get("logs") or [])
     _backup_before_change(full, rel, session)
     if existed:
         shutil.copy2(full, full + ".bak")
@@ -546,6 +559,15 @@ def save_file(path, new_text, session=None, hooks=None, root=None):
         elif not existed and os.path.exists(full):
             os.remove(full)
         return "ERROR: edit ke baad syntax toot gaya, file rollback kar di:\n- " + "\n- ".join(probs)
+    if feat_map.get("hooksAndAllowlist", True):
+        post = rules_hooks_router.run_edit_hooks("post_edit", rel, base_root, untrusted=bool((session or {}).get("untrusted")), blocked_fn=is_blocked_risky_command)
+        if post.get("logs"):
+            hooks.emit("info", {"message": "\n".join(post["logs"])})
+    if feat_map.get("semanticIndexV2", True):
+        try:
+            index_v2.reindex_file(rel, base_root, read_fn=lambda r: read_raw(r, root=base_root))
+        except Exception:
+            pass
     if session is not None:
         session["edited"].add(rel)
     add = sum(1 for d in diff if d.startswith("+") and not d.startswith("+++"))
@@ -876,6 +898,22 @@ def tool(a, session=None, hooks=None, read_only=False):
     if (session or {}).get("role") == "improver" and kind not in (READ_ONLY_ACTIONS | {"done", "write", "edit"}):
         return f"ERROR: Self-Improver role cannot execute '{kind}'. Propose rules/prompts/tips under .hellogemini/ via Diff Approval Cards instead."
 
+    feat_map = (session or {}).get("features") or {}
+    hooks_cfg = rules_hooks_router.load_hooks_config(base_root) if feat_map.get("hooksAndAllowlist", True) else {"approval_mode": "auto-read", "allow_commands": []}
+    if not read_only and hooks_cfg.get("approval_mode") == "ask-every" and _is_read_only_action(a) and kind not in ("plan", "task_steps", "ask_user") and not getattr(hooks, "has_vscode_tools", False):
+        if not hooks.confirm("read_tool", f"Inspect via {kind}?", details=json.dumps(a, ensure_ascii=False)[:200], allow_all=False, force_manual=True, session=session):
+            return "Cancelled: user declined read inspection under Ask-Every policy."
+
+    if kind == "save_memory":
+        mkey = str(a.get("key") or "preference").strip()
+        mval = str(a.get("content") or a.get("value") or "").strip()
+        if not mval:
+            return "ERROR: 'save_memory' requires 'content'."
+        if not hooks.confirm("memory", f"Save user memory '{mkey}'?", details=mval, allow_all=False, force_manual=True, session=session):
+            return "Cancelled: user declined saving memory."
+        rules_hooks_router.save_memory_approved(STATE_DIR, mkey, mval)
+        return f"Saved persistent user memory '{mkey}'."
+
     if kind == "inspect_logs":
         try:
             lim = max(1, min(int(a.get("limit") or 6), 20))
@@ -1177,13 +1215,22 @@ def tool(a, session=None, hooks=None, read_only=False):
         risk = is_risky_command(cmd)
         if risk:
             hooks.emit("risk", {"command": cmd, "blocked": False})
+        allowlisted = (
+            feat_map.get("hooksAndAllowlist", True)
+            and not (session or {}).get("untrusted")
+            and not risk
+            and hooks_cfg.get("approval_mode") == "auto-safe"
+            and rules_hooks_router.is_command_allowlisted(cmd, hooks_cfg.get("allow_commands"), blocked_fn=is_blocked_risky_command)
+        )
         if getattr(hooks, "has_vscode_tools", False):
-            res_vc = hooks.vscode_tool_call("run", {"command": cmd, "risky": bool(risk)})
+            res_vc = hooks.vscode_tool_call("run", {"command": cmd, "risky": bool(risk), "allowlisted": bool(allowlisted)})
             if session is not None and not str(res_vc).startswith(("ERROR:", "Cancelled:")) and res_vc != "user ne mana kiya":
-                session["last_run"] = f"`{cmd}` -> executed in VS Code Terminal"
+                session["last_run"] = f"`{cmd}` -> executed in Studio Terminal"
             return _clip_text(str(res_vc))
-        if not hooks.confirm("run", f"Command chalaun: {cmd}", details=cmd, allow_all=False, force_manual=bool(risk), session=session):
+        if not allowlisted and not hooks.confirm("run", f"Command chalaun: {cmd}", details=cmd, allow_all=False, force_manual=bool(risk), session=session):
             return "user ne mana kiya"
+        if allowlisted:
+            hooks.emit("info", {"message": f"🛡 Auto-safe allowlisted command: `{cmd}`"})
         try:
             r = subprocess.run(cmd, shell=True, cwd=base_root, capture_output=True,
                                text=True, errors="replace", timeout=120)
@@ -1276,11 +1323,14 @@ def tool(a, session=None, hooks=None, read_only=False):
         if not q:
             return "ERROR: 'codebase_search' requires 'query'."
         rel_list = list(iter_files(".", root=base_root))
-        db_p = os.path.join(base_root, ".agent_index.db")
-        hits = smart_apply.bm25_codebase_search(q, rel_list, lambda r: read_raw(r, root=base_root), db_path=db_p, limit=12)
+        if feat_map.get("semanticIndexV2", True):
+            hits = index_v2.semantic_search(q, base_root, rel_files=rel_list, read_fn=lambda r: read_raw(r, root=base_root), limit=12)
+        else:
+            db_p = os.path.join(base_root, ".agent_index.db")
+            hits = smart_apply.bm25_codebase_search(q, rel_list, lambda r: read_raw(r, root=base_root), db_path=db_p, limit=12)
         if not hits:
             return "No matching codebase files/symbols found."
-        rows = [f"- {h['path']}:{h['line']} (score={h['score']} syms={h['symbols']})\n{h['snippet']}" for h in hits]
+        rows = [f"- {h['path']}:{h['line']} (score={h['score']} {'vec' if h.get('semantic') else 'bm25'} syms={h['symbols']})\n{h['snippet']}" for h in hits]
         return "\n\n".join(rows)
 
     if kind == "browser":
@@ -1348,7 +1398,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
 
 def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
-    """Validate proposed write/edit in memory and delegate diff approval + WorkspaceEdit to VS Code."""
+    """Validate proposed write/edit in memory and delegate diff approval + WorkspaceEdit to Studio."""
     base_root = root or (session["root"] if session else ROOT)
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
@@ -1371,6 +1421,13 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
     diff_text = "\n".join(diff[:160])
     add = sum(1 for d in diff if d.startswith("+") and not d.startswith("+++"))
     rem = sum(1 for d in diff if d.startswith("-") and not d.startswith("---"))
+    feat_map = (session or {}).get("features") or {}
+    if feat_map.get("hooksAndAllowlist", True):
+        pre = rules_hooks_router.run_edit_hooks("pre_edit", rel, base_root, untrusted=bool((session or {}).get("untrusted")), blocked_fn=is_blocked_risky_command)
+        if pre.get("logs"):
+            hooks.emit("info", {"message": "\n".join(pre["logs"])})
+        if pre.get("vetoed"):
+            return "ERROR: Pre-edit hook vetoed write:\n" + "\n".join(pre.get("logs") or [])
     res_vc = hooks.vscode_tool_call("write_with_diff", {
         "path": rel,
         "old_content": old_norm,
@@ -1384,6 +1441,15 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
         if session is not None:
             session["edited"].add(rel)
             session.setdefault("task_diffs", []).append(diff_text)
+        if feat_map.get("hooksAndAllowlist", True):
+            post = rules_hooks_router.run_edit_hooks("post_edit", rel, base_root, untrusted=bool((session or {}).get("untrusted")), blocked_fn=is_blocked_risky_command)
+            if post.get("logs"):
+                hooks.emit("info", {"message": "\n".join(post["logs"])})
+        if feat_map.get("semanticIndexV2", True):
+            try:
+                index_v2.reindex_file(rel, base_root, read_fn=lambda r: read_raw(r, root=base_root))
+            except Exception:
+                pass
     return str(res_vc)
 
 
@@ -1541,14 +1607,15 @@ def list_project_rules_files(root=None):
     return found
 
 
-def load_project_context(root=None):
+def load_project_context(root=None, active_rel=""):
     base_root = root or ROOT
     notes = []
-    for rel in list_project_rules_files(base_root)[:10]:
-        try:
-            notes.append(f"[{rel}]\n{read_raw(rel, root=base_root)[:3500]}")
-        except Exception:
-            pass
+    _, scoped_rules = rules_hooks_router.load_scoped_rules(base_root, active_rel=active_rel)
+    if scoped_rules:
+        notes.append(scoped_rules)
+    mem_txt = rules_hooks_router.format_memories_context(STATE_DIR)
+    if mem_txt:
+        notes.append(mem_txt)
     file_list = list(iter_files(".", root=base_root))
     summary = f"Workspace files ({len(file_list)}): " + ", ".join(file_list[:50])
     if len(file_list) > 50:
@@ -1904,12 +1971,32 @@ def expand_at_mentions_detailed(task, root=None, extra_mentions=None):
         if low_tok == "codebase":
             q_cb = re.sub(r"@[A-Za-z0-9_./\\\-]+", " ", str(task or "")).strip() or "main"
             rel_list = list(iter_files(".", root=base_root))
-            hits = smart_apply.bm25_codebase_search(
-                q_cb, rel_list, lambda r: read_raw(r, root=base_root),
-                db_path=os.path.join(base_root, ".agent_index.db"), limit=6,
-            )
-            cb_txt = "\n\n".join(f"[{h['path']}:{h['line']} score={h['score']}]\n{h['snippet']}" for h in hits) or "No indexed codebase matches found."
-            _add_virtual("codebase", "RANKED CODEBASE CONTEXT (@codebase)", cb_txt)
+            hits = index_v2.semantic_search(q_cb, base_root, rel_files=rel_list, read_fn=lambda r: read_raw(r, root=base_root), limit=6, include_docs=False)
+            cb_txt = "\n\n".join(f"[{h['path']}:{h['line']} score={h['score']} {'vec' if h.get('semantic') else 'bm25'}]\n{h['snippet']}" for h in hits) or "No indexed codebase matches found."
+            _add_virtual("codebase", "SEMANTIC CODEBASE CONTEXT (@codebase)", cb_txt)
+            continue
+        if low_tok == "docs":
+            url_m = re.search(r"@docs:(https?://[^\s]+)", str(task or ""))
+            if url_m:
+                index_v2.index_docs_url(url_m.group(1).strip(), base_root)
+            q_docs = re.sub(r"@docs(?::https?://[^\s]+)?", " ", str(task or "")).strip() or "api guide"
+            dhits = [h for h in index_v2.semantic_search(q_docs, base_root, limit=6, include_docs=True) if str(h.get("path", "")).startswith("docs://")]
+            if not dhits:
+                # Try listing indexed doc URLs
+                st_docs = index_v2.get_index_status(base_root).get("docs_urls") or []
+                d_txt = "Indexed Docs: " + (", ".join(d["url"] for d in st_docs) or "None yet. Pass @docs:https://... or add URL in Explore tab.")
+            else:
+                d_txt = "\n\n".join(f"[{h['path']}:{h['line']}]\n{h['snippet']}" for h in dhits)
+            _add_virtual("docs", "INDEXED DOCS CONTEXT (@docs)", d_txt)
+            continue
+        if low_tok == "web":
+            q_web = re.sub(r"@web[:\s]*", " ", str(task or "")).strip() or "documentation"
+            wres = web_search.search_web(q_web, max_results=5)
+            if wres.get("ok") and wres.get("results"):
+                w_txt = "\n".join(f"- {r['title']} ({r['url']}): {r['snippet']}" for r in wres["results"])
+            else:
+                w_txt = f"Web lookup returned no results: {wres.get('error', '')}"
+            _add_virtual("web", "LIVE WEB CONTEXT (@web)", w_txt)
             continue
         rel = raw_tok.replace("\\", "/").strip("/")
         if rel.startswith("./"):
@@ -2065,6 +2152,20 @@ def inline_edit(path, instruction, selected_text="", start_line=None, end_line=N
 def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None):
     base_root = root or ROOT
     hooks = hooks or CliHooks()
+    sel_txt = ""
+    if isinstance(state.get("active_context"), dict):
+        sel_txt = str(state["active_context"].get("selectedText") or "")
+        act_rel = str(state["active_context"].get("relPath") or "")
+        if act_rel:
+            proj_ctx = load_project_context(base_root, active_rel=act_rel)
+    if (state.get("features") or {}).get("memoriesAndCustomCommands", True) and str(task or "").strip().startswith("/"):
+        exp_t, cmd_meta = rules_hooks_router.expand_slash_command(task, base_root, state_dir=STATE_DIR, selection=sel_txt)
+        if cmd_meta:
+            task = exp_t
+            if cmd_meta.get("mode") in ("plan", "agent", "ask"):
+                state = dict(state)
+                state["mode"] = cmd_meta["mode"]
+            hooks.emit("info", {"message": f"Expanded custom/slash command {cmd_meta['name']}"})
     mode = str(state.get("mode") or "agent").strip().lower()
     if mode not in ("agent", "plan", "ask"):
         mode = "agent"
@@ -2097,7 +2198,10 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         parts.append("CONVERSATION:\n" + "\n\n".join(recent))
         ask_prompt = "\n\n".join(parts)[-120_000:]
         use_prov = state.get("provider", "auto")
-        use_tier = "smart" if state.get("force_smart") else "fast"
+        route_info = rules_hooks_router.route_model(task, mode="ask", state=state) if (state.get("features") or {}).get("modelRouterAndEval", True) else {"tier": ("smart" if state.get("force_smart") else "fast"), "reason": ""}
+        use_tier = route_info["tier"]
+        if route_info.get("reason"):
+            hooks.emit("info", {"message": f"Model Router: {route_info['reason']}"})
         ask_sys = ASK_SYSTEM if role_id == "coder" else f"{ASK_SYSTEM}\nActive Specialist Role ({role_spec['name']}): {role_spec['instruction']}"
         hooks.emit("thinking", {"step": 1, "max_steps": 1, "tier": use_tier, "provider": use_prov, "mode": "ask", "role": role_id})
         ans = providers.call_llm(ask_prompt, ask_sys, provider=use_prov, tier=use_tier, prefer_model=state.get("pin_model"),
@@ -2142,6 +2246,7 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         "pin_model": state.get("pin_model"),
         "role": role_id,
         "untrusted": untrusted_ws,
+        "features": dict(state.get("features") or {}),
         "nudge_no_edit": 0,
     }
     sample_file = _infer_task_file(task)
@@ -2165,7 +2270,10 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
         if sum(len(h) for h in history) > 75_000 or len(history) > 28:
             history[:] = compact_history(history, session=session, hooks=hooks)
 
-        use_tier = "smart" if (state.get("force_smart") or fail_streak >= 2) else "fast"
+        route_info = rules_hooks_router.route_model(task, mode=mode, state=state) if (state.get("features") or {}).get("modelRouterAndEval", True) else {"tier": ("smart" if state.get("force_smart") else "fast"), "reason": ""}
+        use_tier = "smart" if (route_info["tier"] == "smart" or fail_streak >= 2) else "fast"
+        if step == 1 and route_info.get("reason"):
+            hooks.emit("info", {"message": f"Model Router: {route_info['reason']}"})
         if fail_streak >= 2 and not state.get("force_smart"):
             hooks.emit("escalate", {"message": "Complex/failing step detect -> smart model tier par auto-escalate"})
 
@@ -2404,11 +2512,23 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     tot_u = g.usage_summary()
     result_summary["edited"] = sorted(session["edited"])
     result_summary["secs"] = round(time.time() - t0, 1)
+    cost_usd = rules_hooks_router.estimate_cost_usd(last_prov, last_model, tot_u.get("prompt", 0), tot_u.get("output", 0))
+    if (state.get("features") or {}).get("backgroundAgentsAndArtifacts", True):
+        try:
+            art = worktree_manager.save_task_artifacts(
+                STATE_DIR, f"task-{session['stamp']}", task, result_summary,
+                plan=session.get("plan"), diffs=session.get("task_diffs"),
+                test_output=session.get("last_run") or "",
+            )
+            hooks.emit("artifacts_updated", {"artifact": art})
+        except Exception:
+            pass
     hooks.emit("task_finished", {
         "status": result_summary["status"],
         "secs": result_summary["secs"],
         "edited": result_summary["edited"],
         "tokens": tot_u["prompt"] + tot_u["output"],
+        "cost_usd": cost_usd,
     })
     return result_summary
 

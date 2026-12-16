@@ -18,6 +18,8 @@ export interface ControlCenterState {
   hasFolder: boolean;
   hasAnyKeyOrLocal: boolean;
   rulesFiles: string[];
+  features?: Record<string, boolean>;
+  costUsd?: number;
   keyStatus: Array<{ providerId: string; label: string; envVar: string; configured: boolean; masked: string }>;
 }
 
@@ -366,21 +368,35 @@ export class StudioPanels implements vscode.Disposable {
       `<td><button data-act="setApiKey">Manage Keys</button></td></tr>`
     ).join("");
     const rulesTxt = st.rulesFiles.length ? st.rulesFiles.map((r) => `<code>${esc(r)}</code>`).join(", ") : "None detected yet (.hellogemini/rules.md, AGENTS.md, .cursorrules, .windsurfrules)";
+    const featEntries = Object.entries(st.features || {});
+    const featHtml = featEntries.map(([fk, fv]) =>
+      `<button data-feature="${esc(fk)}" class="${fv ? "primary" : ""}" style="font-size:11px;padding:4px 8px;">${esc(fk)}: ${fv ? "ON" : "OFF"}</button>`
+    ).join("");
+    const pol = st.approvalPolicy || "manual-writes";
     return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
 <title>Control Center — HelloGemini Studio</title><style>${sharedCss()}</style></head><body>
 <div class="wrap">
-  <div class="hero">${BRAND_SVG}<div><h1>HelloGemini Control Center</h1><p>Unified settings hub for Keys, Models, Modes, Approvals, Project Rules &amp; Themes.</p></div></div>
+  <div class="hero">${BRAND_SVG}<div><h1>HelloGemini Control Center</h1><p>Unified settings hub for Keys, Models, Modes, Approvals, Feature Flags, Project Rules &amp; Themes.</p></div></div>
   <div class="grid">
     <div class="card"><h3>Theme &amp; Appearance</h3><p>Active: <code>${esc(st.theme)}</code></p>
       <div class="row"><button data-theme="HelloGemini Dark">Dark</button><button data-theme="HelloGemini Light">Light</button><button data-theme="HelloGemini High Contrast">High Contrast</button></div>
     </div>
-    <div class="card"><h3>Approvals &amp; Trust</h3><p>Workspace: <code>${st.trusted ? "Trusted" : "Restricted Mode"}</code> · Policy: <code>${esc(st.approvalPolicy)}</code></p>
-      <div class="row"><button class="primary" data-act="toggleApprovalPolicy">Switch Guarded / Strict</button></div>
+    <div class="card"><h3>Approvals &amp; Trust</h3><p>Workspace: <code>${st.trusted ? "Trusted" : "Restricted Mode"}</code> · Policy: <code>${esc(pol)}</code></p>
+      <div class="row">
+        <button class="${pol === "manual-writes" ? "primary" : ""}" data-approval="manual-writes">Guarded (Auto-Read)</button>
+        <button class="${pol === "auto-safe" ? "primary" : ""}" data-approval="auto-safe">Auto-Safe Allowlist</button>
+        <button class="${pol === "manual-all" ? "primary" : ""}" data-approval="manual-all">Strict (Ask Every)</button>
+      </div>
     </div>
     <div class="card"><h3>Editor AI Features</h3><p>Tab Autocomplete: <code>${st.inlineCompletions ? "ON" : "OFF"}</code> · Tools: <code>${st.nativeTools ? "Native" : "JSON"}</code></p>
       <div class="row"><button data-act="toggleInlineCompletions">Toggle Tab AI</button><button data-act="toggleNativeTools">Toggle Native Tools</button></div>
     </div>
+  </div>
+  <div class="card">
+    <h3>Phase I Feature Flags (hellogemini.features.*)</h3>
+    <p>Toggle advanced Studio subsystems independently; changes persist in user settings and sync live to the sidecar.</p>
+    <div class="row">${featHtml || '<span style="color:var(--muted);">Loading flags...</span>'}</div>
   </div>
   <div class="card">
     <h3>Active Project Rules</h3>
@@ -396,6 +412,12 @@ export class StudioPanels implements vscode.Disposable {
   }));
   document.querySelectorAll('[data-theme]').forEach(el => el.addEventListener('click', () => {
     vscode.postMessage({ action: 'setTheme', theme: el.getAttribute('data-theme') });
+  }));
+  document.querySelectorAll('[data-feature]').forEach(el => el.addEventListener('click', () => {
+    vscode.postMessage({ action: 'toggleFeature', feature: el.getAttribute('data-feature') });
+  }));
+  document.querySelectorAll('[data-approval]').forEach(el => el.addEventListener('click', () => {
+    vscode.postMessage({ action: 'setApprovalPolicy', policy: el.getAttribute('data-approval') });
   }));
 </script></body></html>`;
   }

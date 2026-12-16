@@ -298,7 +298,67 @@ class BrowserSession:
                     return msg
                 return f"Captured {len(raw)} PNG bytes."
 
-            return f"ERROR: Unknown browser op '{op}'. Supported: goto, click, fill, text, eval, console, screenshot, close."
+            if op == "inspect_ui":
+                url = str(act_opts.get("url") or "").strip()
+                if url:
+                    if not url.startswith(("http://", "https://")):
+                        return "ERROR: inspect_ui requires http:// or https:// URL."
+                    self.console_logs.clear()
+                    self.page_errors.clear()
+                    self._cdp("Page.navigate", {"url": url})
+                    time.sleep(float(act_opts.get("wait_sec") or 0.9))
+                diag = self._eval_js(
+                    """(() => {
+                        const issues = [];
+                        const vw = window.innerWidth, vh = window.innerHeight;
+                        if (document.documentElement.scrollWidth > vw + 2) {
+                            issues.push(`Horizontal overflow: scrollWidth=${document.documentElement.scrollWidth}px > viewport=${vw}px`);
+                        }
+                        const items = Array.from(document.querySelectorAll('button,a,input,h1,h2,div[id],span[id]')).slice(0, 60);
+                        const boxes = [];
+                        for (const el of items) {
+                            const r = el.getBoundingClientRect();
+                            if (r.width === 0 && r.height === 0) continue;
+                            const st = getComputedStyle(el);
+                            if (st.display === 'none' || st.visibility === 'hidden') continue;
+                            if (r.right > vw + 2 || r.left < -2) {
+                                issues.push(`Offscreen/clipped element <${el.tagName.toLowerCase()}#${el.id||''}> left=${Math.round(r.left)} right=${Math.round(r.right)} viewport=${vw}`);
+                            }
+                            if (el.tagName === 'BUTTON' && el.scrollWidth > el.clientWidth + 4) {
+                                issues.push(`Clipped button text in <button#${el.id||''}> (${el.scrollWidth}px > ${el.clientWidth}px)`);
+                            }
+                            if (st.color === st.backgroundColor && st.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+                                issues.push(`Zero contrast: text color equals background on <${el.tagName.toLowerCase()}#${el.id||''}>`);
+                            }
+                            boxes.push({tag: el.tagName.toLowerCase(), id: el.id || '', r});
+                        }
+                        for (const img of document.querySelectorAll('img')) {
+                            if (img.complete && img.naturalWidth === 0) issues.push(`Broken image: ${img.getAttribute('src') || ''}`);
+                        }
+                        return {
+                            title: document.title,
+                            url: location.href,
+                            viewport: {w: vw, h: vh},
+                            issues: issues.slice(0, 20),
+                            text: (document.body ? document.body.innerText : '').slice(0, 2000),
+                        };
+                    })()"""
+                )
+                shot = self._cdp("Page.captureScreenshot", {"format": "png"})
+                b64 = shot.get("data") or ""
+                saved_msg = ""
+                if b64 and save_screenshot_fn:
+                    saved_msg = save_screenshot_fn(str(act_opts.get("path") or "preview_bug.png").strip(), base64.b64decode(b64))
+                return json.dumps({
+                    "ok": True,
+                    "op": "inspect_ui",
+                    "screenshot": saved_msg,
+                    "console": self.console_logs[-12:],
+                    "page_errors": self.page_errors[-12:],
+                    **(diag or {}),
+                }, ensure_ascii=False)
+
+            return f"ERROR: Unknown browser op '{op}'. Supported: goto, click, fill, text, eval, console, screenshot, inspect_ui, close."
 
     def close(self):
         if self.ws:

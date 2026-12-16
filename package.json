@@ -1,8 +1,8 @@
 {
   "name": "hellogemini-agent",
   "displayName": "HelloGemini Agent",
-  "description": "HelloGemini Agent: Right-side AI coding panel with Agent/Plan/Ask modes, session history, VS Code API tools, vscode.diff Apply/Reject, and Ctrl+K inline edit",
-  "version": "0.8.0",
+  "description": "HelloGemini Agent: AI coding workspace with Agent/Plan/Ask modes, Composer, Shadow Verification, Semantic Index v2, Worktree Agents, Studio API diff approvals, and Ctrl+K inline edit",
+  "version": "0.9.0",
   "publisher": "hellogemini",
   "license": "MIT",
   "capabilities": {
@@ -38,7 +38,8 @@
     "onCommand:hellogemini.openModelHub",
     "onCommand:hellogemini.openWelcome",
     "onCommand:hellogemini.openShortcuts",
-    "onCommand:hellogemini.openSettingsCenter"
+    "onCommand:hellogemini.openSettingsCenter",
+    "onCommand:hellogemini.acceptNextEdit"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -160,6 +161,10 @@
       {
         "command": "hellogemini.selectModeQuick",
         "title": "HelloGemini: Switch Mode / Role"
+      },
+      {
+        "command": "hellogemini.acceptNextEdit",
+        "title": "HelloGemini: Jump & Apply Next Predicted Edit"
       }
     ],
     "walkthroughs": [
@@ -293,6 +298,12 @@
         "command": "hellogemini.inlineEdit",
         "key": "ctrl+k",
         "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "hellogemini.acceptNextEdit",
+        "key": "ctrl+alt+right",
+        "mac": "cmd+alt+right",
+        "when": "editorTextFocus"
       }
     ],
     "configuration": {
@@ -385,15 +396,26 @@
           "default": "manual-writes",
           "enum": [
             "manual-writes",
+            "auto-safe",
             "manual-all"
           ],
-          "description": "Guarded ('manual-writes'): reads/search auto-approve while writes, deletes & commands require diff approval; Strict ('manual-all'): confirm read tools too."
+          "description": "Guarded ('manual-writes'): reads auto, writes/commands manual; Auto-Safe ('auto-safe'): allowlisted safe test/lint commands auto-run; Strict ('manual-all'): confirm read tools too."
         },
         "hellogemini.showWelcomeOnStartup": {
           "type": "boolean",
           "default": true,
           "description": "Show the HelloGemini Studio Welcome & Onboarding page on clean startup."
-        }
+        },
+        "hellogemini.features.composerReview": { "type": "boolean", "default": true, "description": "Feature flag: Multi-file Composer & hunk-level Review Changes." },
+        "hellogemini.features.shadowVerify": { "type": "boolean", "default": true, "description": "Feature flag: Isolated Shadow Workspace verification before apply." },
+        "hellogemini.features.semanticIndexV2": { "type": "boolean", "default": true, "description": "Feature flag: Semantic Index v2 + Ollama embeddings / BM25 fallback." },
+        "hellogemini.features.nextEditPrediction": { "type": "boolean", "default": true, "description": "Feature flag: Tab v2 Next-Edit jump prediction with latency budget." },
+        "hellogemini.features.memoriesAndCustomCommands": { "type": "boolean", "default": true, "description": "Feature flag: Scoped folder rules, user memories & custom slash commands." },
+        "hellogemini.features.backgroundAgentsAndArtifacts": { "type": "boolean", "default": true, "description": "Feature flag: Parallel git worktree agents & structured artifacts." },
+        "hellogemini.features.browserPreviewAgent": { "type": "boolean", "default": true, "description": "Feature flag: Browser dev-preview screenshot & UI bug inspector." },
+        "hellogemini.features.docsAndWebContext": { "type": "boolean", "default": true, "description": "Feature flag: @docs URL indexing & @web live search mentions." },
+        "hellogemini.features.hooksAndAllowlist": { "type": "boolean", "default": true, "description": "Feature flag: Pre/post edit hooks & per-project command allowlist." },
+        "hellogemini.features.modelRouterAndEval": { "type": "boolean", "default": true, "description": "Feature flag: Smart/fast model router, USD cost tracking & Eval Harness." }
       }
     },
     "configurationDefaults": {

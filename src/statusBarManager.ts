@@ -10,6 +10,7 @@ export interface StatusSnapshot {
   mode: string;
   role: string;
   tokens: number;
+  costUsd?: number;
   approvalPolicy: string;
   trusted: boolean;
 }
@@ -38,6 +39,7 @@ export class StatusBarManager implements vscode.Disposable {
     mode: "agent",
     role: "coder",
     tokens: 0,
+    costUsd: 0,
     approvalPolicy: "manual-writes",
     trusted: vscode.workspace.isTrusted,
   };
@@ -68,11 +70,13 @@ export class StatusBarManager implements vscode.Disposable {
 
   updateFromHealth(health: SidecarHealth, port: number | null): void {
     const tu = health.token_usage as TokenUsageSummary | undefined;
+    const costVal = Number((health as unknown as Record<string, unknown>).cost_usd ?? this.snap.costUsd ?? 0);
     this.update({
       sidecarStatus: "ready",
       port: port ?? undefined,
       pid: health.pid,
       tokens: Number(tu?.total ?? this.snap.tokens ?? 0),
+      costUsd: Number.isFinite(costVal) ? costVal : 0,
     });
   }
 
@@ -105,18 +109,23 @@ export class StatusBarManager implements vscode.Disposable {
       this.approvalItem.text = "$(lock) Restricted";
       this.approvalItem.tooltip = "Restricted Mode (untrusted workspace): Ask, Plan, Models & Explore only";
       this.approvalItem.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
-    } else if (s.approvalPolicy === "manual-all") {
+    } else if (s.approvalPolicy === "manual-all" || s.approvalPolicy === "ask-every") {
       this.approvalItem.text = "$(shield) Strict";
-      this.approvalItem.tooltip = "Approvals: Strict (writes, commands & external calls require approval) — Click to toggle";
+      this.approvalItem.tooltip = "Approvals: Strict (writes, commands & read confirmations) — Click to cycle";
+      this.approvalItem.backgroundColor = undefined;
+    } else if (s.approvalPolicy === "auto-safe") {
+      this.approvalItem.text = "$(shield) Auto-Safe";
+      this.approvalItem.tooltip = "Approvals: Auto-Safe (allowlisted safe commands auto-run; writes/risky manual) — Click to cycle";
       this.approvalItem.backgroundColor = undefined;
     } else {
       this.approvalItem.text = "$(shield) Guarded";
-      this.approvalItem.tooltip = "Approvals: Guarded (reads auto, writes/commands manual diff approval) — Click to toggle";
+      this.approvalItem.tooltip = "Approvals: Guarded (reads auto, writes/commands manual diff approval) — Click to cycle";
       this.approvalItem.backgroundColor = undefined;
     }
 
-    this.tokenItem.text = `$(pulse) Tok: ${fmtTokens(s.tokens)}`;
-    this.tokenItem.tooltip = `Session Tokens: ${s.tokens} — Click to open HelloGemini Control Center`;
+    const costSuffix = s.costUsd && s.costUsd > 0 ? ` · $${s.costUsd.toFixed(4)}` : "";
+    this.tokenItem.text = `$(pulse) Tok: ${fmtTokens(s.tokens)}${costSuffix}`;
+    this.tokenItem.tooltip = `Session Tokens: ${s.tokens}${costSuffix} — Click to open HelloGemini Control Center`;
   }
 
   dispose(): void {

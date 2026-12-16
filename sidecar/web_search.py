@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-UA = "HelloGemini-Studio/0.7 (+https://github.com/jastfan/hellogemini-agent)"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 HelloGeminiStudio/0.9"
 
 
 class _TextExtractor(HTMLParser):

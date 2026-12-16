@@ -10,16 +10,35 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gemini as g
 import providers
 import agent
+import composer_shadow
 import improver
+import index_v2
 import model_hub
+import next_edit
 import orchestrator
+import resource_guard
+import rules_hooks_router
 import smart_apply
+import worktree_manager
 
 SELF_DIR = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("HELLOGEMINI_STATE_DIR") or SELF_DIR
 os.makedirs(STATE_DIR, exist_ok=True)
 UI_HTML = os.path.join(SELF_DIR, "web_ui.html")
 WORKSPACES_FILE = os.path.join(STATE_DIR, ".workspaces.json")
+
+DEFAULT_FEATURES = {
+    "composerReview": True,
+    "shadowVerify": True,
+    "semanticIndexV2": True,
+    "nextEditPrediction": True,
+    "memoriesAndCustomCommands": True,
+    "backgroundAgentsAndArtifacts": True,
+    "browserPreviewAgent": True,
+    "docsAndWebContext": True,
+    "hooksAndAllowlist": True,
+    "modelRouterAndEval": True,
+}
 
 
 class WebHooks(agent.AgentHooks):
@@ -52,7 +71,7 @@ class WebHooks(agent.AgentHooks):
                 return "Cancelled: task stopped by user."
             if entry["ok"]:
                 return entry["result"]
-            return entry["error"] or "ERROR: VS Code tool failed without details."
+            return entry["error"] or "ERROR: Studio tool failed without details."
 
     def ask_question(self, question, options, allow_custom=True):
         if self.rt.stop_event.is_set():
@@ -85,6 +104,11 @@ class WebHooks(agent.AgentHooks):
                 self.rt.token_usage["thoughts"] += int(d.get("thoughts") or 0)
                 self.rt.token_usage["total"] = self.rt.token_usage["prompt"] + self.rt.token_usage["output"] + self.rt.token_usage["thoughts"]
                 d = {**d, "session_totals": dict(self.rt.token_usage)}
+        elif event == "done":
+            c_usd = float(d.get("cost_usd") or 0.0)
+            with self.rt.lock:
+                self.rt.state["session_cost_usd"] = round(float(self.rt.state.get("session_cost_usd") or 0.0) + c_usd, 6)
+                d = {**d, "session_cost_usd": self.rt.state["session_cost_usd"]}
         self.rt.broadcast(event, d)
 
     def confirm(self, kind, title, details="", allow_all=True, force_manual=False, session=None):
@@ -154,6 +178,9 @@ class WebRuntime:
             "pin_model": None,
             "active_context": None,
             "last_session": None,
+            "untrusted": False,
+            "features": dict(DEFAULT_FEATURES),
+            "session_cost_usd": 0.0,
         }
         self.token_usage = {"prompt": 0, "output": 0, "cached": 0, "thoughts": 0, "total": 0}
         self.subscribers = []
@@ -274,6 +301,12 @@ class WebRuntime:
                 pm = str(opts["pin_model"] or "").strip()
                 self.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
             self.state["untrusted"] = bool(opts.get("untrusted"))
+            if isinstance(opts.get("features"), dict):
+                merged_f = dict(self.state.get("features") or DEFAULT_FEATURES)
+                for fk, fv in opts["features"].items():
+                    if fk in DEFAULT_FEATURES:
+                        merged_f[fk] = bool(fv)
+                self.state["features"] = merged_f
             self.state["active_context"] = opts.get("active_context") if isinstance(opts.get("active_context"), dict) else None
             self.state["extra_mentions"] = opts.get("extra_mentions") if isinstance(opts.get("extra_mentions"), dict) else None
 
@@ -422,6 +455,12 @@ class WebRuntime:
             "bg_jobs": agent.list_bg_processes(),
             "mcp_servers": mcp_count,
             "rules_files": agent.list_project_rules_files(self.root),
+            "ram": resource_guard.get_memory_status(),
+            "features": dict(st_copy.get("features") or DEFAULT_FEATURES),
+            "cost_usd": round(float(self.state.get("session_cost_usd") or 0.0), 6),
+            "index_status": index_v2.get_index_status(self.root),
+            "hooks": rules_hooks_router.load_hooks_config(self.root),
+            "commands": rules_hooks_router.list_commands(self.root, state_dir=STATE_DIR),
         }
 
 
@@ -643,10 +682,16 @@ def make_handler(rt):
                     self._send_json(200, {"matches": []})
                     return
                 rels = list(agent.iter_files(".", root=rt.root))
-                hits = smart_apply.bm25_codebase_search(
-                    q, rels, lambda r: agent.read_raw(r, root=rt.root),
-                    db_path=os.path.join(rt.root, ".agent_index.db"), limit=15,
-                )
+                if (rt.state.get("features") or {}).get("semanticIndexV2", True):
+                    hits = index_v2.semantic_search(
+                        q, rt.root, rel_files=rels,
+                        read_fn=lambda r: agent.read_raw(r, root=rt.root), limit=15, include_docs=True,
+                    )
+                else:
+                    hits = smart_apply.bm25_codebase_search(
+                        q, rels, lambda r: agent.read_raw(r, root=rt.root),
+                        db_path=os.path.join(rt.root, ".agent_index.db"), limit=15,
+                    )
                 self._send_json(200, {"matches": hits})
                 return
 
@@ -718,6 +763,63 @@ def make_handler(rt):
 
             if path == "/api/hub/downloads":
                 self._send_json(200, {"ok": True, "downloads": model_hub.list_downloads()})
+                return
+
+            if path == "/api/ram":
+                self._send_json(200, resource_guard.get_memory_status())
+                return
+
+            if path == "/api/composer/list":
+                self._send_json(200, {"ok": True, "changesets": composer_shadow.list_changesets()})
+                return
+
+            if path == "/api/index/status":
+                self._send_json(200, {"ok": True, **index_v2.get_index_status(rt.root)})
+                return
+
+            if path == "/api/next_edit/status":
+                self._send_json(200, {"ok": True, **next_edit.get_perf_state()})
+                return
+
+            if path == "/api/rules":
+                active_rel = str((qs.get("active") or [""])[0]).strip()
+                files, merged = rules_hooks_router.load_scoped_rules(rt.root, active_rel=active_rel)
+                self._send_json(200, {"ok": True, "files": files, "merged": merged})
+                return
+
+            if path == "/api/memories":
+                self._send_json(200, {"ok": True, "memories": rules_hooks_router.list_memories(STATE_DIR)})
+                return
+
+            if path == "/api/commands":
+                self._send_json(200, {"ok": True, "commands": rules_hooks_router.list_commands(rt.root, state_dir=STATE_DIR)})
+                return
+
+            if path == "/api/hooks":
+                self._send_json(200, {"ok": True, "hooks": rules_hooks_router.load_hooks_config(rt.root)})
+                return
+
+            if path == "/api/worktrees":
+                self._send_json(200, {"ok": True, "jobs": worktree_manager.list_worktree_jobs(), "ram": resource_guard.get_memory_status()})
+                return
+
+            if path == "/api/artifacts":
+                self._send_json(200, {"ok": True, "artifacts": worktree_manager.list_artifacts(STATE_DIR)})
+                return
+
+            if path == "/api/artifacts/file":
+                tid = str((qs.get("task_id") or [""])[0]).strip()
+                fn = str((qs.get("file") or ["plan.md"])[0]).strip()
+                res_art = worktree_manager.read_artifact_file(STATE_DIR, tid, fn)
+                self._send_json(200 if res_art.get("ok") else 404, res_art)
+                return
+
+            if path == "/api/eval":
+                self._send_json(200, {"ok": True, "history": rules_hooks_router.get_eval_history(STATE_DIR), "tasks": rules_hooks_router.EVAL_BENCHMARK_TASKS})
+                return
+
+            if path == "/api/cost":
+                self._send_json(200, {"ok": True, "session_cost_usd": round(float(rt.state.get("session_cost_usd") or 0.0), 6), "token_usage": dict(rt.token_usage)})
                 return
 
             self._send_json(404, {"error": "not found"})
@@ -838,7 +940,8 @@ def make_handler(rt):
                         return
                     rt.history.clear()
                     rt.token_usage = {"prompt": 0, "output": 0, "cached": 0, "thoughts": 0, "total": 0}
-                self._send_json(200, {"ok": True, "token_usage": dict(rt.token_usage)})
+                    rt.state["session_cost_usd"] = 0.0
+                self._send_json(200, {"ok": True, "token_usage": dict(rt.token_usage), "session_cost_usd": 0.0})
                 return
 
             if path == "/api/history/restore":
@@ -880,6 +983,14 @@ def make_handler(rt):
                     if "pin_model" in body:
                         pm = str(body["pin_model"] or "").strip()
                         rt.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
+                    if "untrusted" in body:
+                        rt.state["untrusted"] = bool(body["untrusted"])
+                    if isinstance(body.get("features"), dict):
+                        merged_f = dict(rt.state.get("features") or DEFAULT_FEATURES)
+                        for fk, fv in body["features"].items():
+                            if fk in DEFAULT_FEATURES:
+                                merged_f[fk] = bool(fv)
+                        rt.state["features"] = merged_f
                 self._send_json(200, rt.health_payload())
                 return
 
@@ -1151,6 +1262,268 @@ def make_handler(rt):
             if path == "/api/hub/delete":
                 ok, msg = model_hub.delete_installed_model(body.get("backend"), body.get("id"))
                 self._send_json(200, {"ok": ok, "message": msg})
+                return
+
+            if path == "/api/composer/propose":
+                if not (rt.state.get("features") or {}).get("composerReview", True):
+                    self._send_json(403, {"ok": False, "error": "Feature flag hellogemini.features.composerReview is disabled."})
+                    return
+                goal = str(body.get("goal") or "Multi-file Composer Refactor").strip()
+                edits = body.get("edits") if isinstance(body.get("edits"), list) else []
+                if not edits:
+                    self._send_json(400, {"ok": False, "error": "edits list required"})
+                    return
+                cs = composer_shadow.create_changeset(goal, edits, rt.root, read_fn=lambda r: agent.read_raw(r, root=rt.root))
+                if body.get("shadow_verify") and (rt.state.get("features") or {}).get("shadowVerify", True):
+                    untrusted = bool(rt.state.get("untrusted") or body.get("untrusted"))
+                    cands = composer_shadow.resolve_candidate_files(cs, default_accept=True)
+                    cs["shadow"] = composer_shadow.verify_shadow_changes(
+                        rt.root, cands, check_command=str(body.get("check_command") or ""),
+                        untrusted=untrusted, blocked_cmd_fn=agent.is_blocked_risky_command,
+                    )
+                self._send_json(200, {"ok": True, "changeset": cs})
+                return
+
+            if path == "/api/composer/hunk":
+                cid = str(body.get("id") or "").strip()
+                rel_p = str(body.get("path") or "").replace("\\", "/").lstrip("./")
+                hid = str(body.get("hunk_id") or "").strip()
+                status = str(body.get("status") or "").strip().lower()
+                cs = composer_shadow.update_hunk_decision(cid, rel_p, hid, status)
+                if not cs:
+                    self._send_json(404, {"ok": False, "error": "changeset or decision invalid"})
+                    return
+                self._send_json(200, {"ok": True, "changeset": cs})
+                return
+
+            if path == "/api/composer/shadow_verify":
+                if not (rt.state.get("features") or {}).get("shadowVerify", True):
+                    self._send_json(403, {"ok": False, "error": "Feature flag hellogemini.features.shadowVerify is disabled."})
+                    return
+                cid = str(body.get("id") or "").strip()
+                cs = composer_shadow.get_changeset(cid) if cid else None
+                cands = body.get("candidate_files") if isinstance(body.get("candidate_files"), dict) else None
+                if cands is None and cs:
+                    cands = composer_shadow.resolve_candidate_files(cs, default_accept=True)
+                if not cands:
+                    self._send_json(400, {"ok": False, "error": "No candidate file edits to verify."})
+                    return
+                untrusted = bool(rt.state.get("untrusted") or body.get("untrusted"))
+                res_sh = composer_shadow.verify_shadow_changes(
+                    rt.root, cands, check_command=str(body.get("check_command") or ""),
+                    untrusted=untrusted, blocked_cmd_fn=agent.is_blocked_risky_command,
+                )
+                if cs is not None:
+                    cs["shadow"] = res_sh
+                self._send_json(200, {"ok": True, "shadow": res_sh, "changeset": cs})
+                return
+
+            if path == "/api/composer/apply":
+                if rt.state.get("untrusted") or body.get("untrusted"):
+                    self._send_json(403, {"ok": False, "error": "Restricted Mode: Composer apply disabled in untrusted workspace."})
+                    return
+                cid = str(body.get("id") or "").strip()
+                cs = composer_shadow.get_changeset(cid) if cid else None
+                if not cs:
+                    self._send_json(404, {"ok": False, "error": "changeset not found"})
+                    return
+                cands = composer_shadow.resolve_candidate_files(cs, default_accept=bool(body.get("default_accept", True)))
+                if not cands:
+                    cs["status"] = "rejected"
+                    self._send_json(200, {"ok": True, "applied": [], "skipped": [f["path"] for f in cs["files"]], "changeset": cs})
+                    return
+                sess = {
+                    "root": rt.root,
+                    "stamp": time.strftime("%Y%m%d-%H%M%S"),
+                    "orig": {}, "created": set(), "edited": set(),
+                    "auto_writes": True, "untrusted": False,
+                    "features": dict(rt.state.get("features") or DEFAULT_FEATURES),
+                }
+                class _ComposerAutoHooks(agent.AgentHooks):
+                    def confirm(self, *a, **kw):
+                        return True
+                    def emit(self, event, data=None):
+                        rt.hooks.emit(event, data)
+                ah = _ComposerAutoHooks()
+                applied, errors = [], []
+                for rel_p, merged_txt in cands.items():
+                    try:
+                        full_p = agent.safe(rel_p, root=rt.root)
+                        if agent.is_protected_source_path(full_p):
+                            errors.append(f"{rel_p}: Protected source guard denied write.")
+                            continue
+                    except Exception as e:
+                        errors.append(f"{rel_p}: {e}")
+                        continue
+                    out_s = agent.save_file(rel_p, merged_txt, session=sess, hooks=ah, root=rt.root)
+                    if out_s.startswith("ERROR:"):
+                        errors.append(f"{rel_p}: {out_s}")
+                    else:
+                        applied.append(rel_p)
+                if sess["orig"] or sess["created"]:
+                    rt.state["last_session"] = sess
+                cs["status"] = "applied" if applied and not errors else ("partial" if applied else "error")
+                rt.proj_ctx = agent.load_project_context(rt.root)
+                rt.broadcast("info", {"message": f"Composer applied {len(applied)} file(s)" + (f" ({len(errors)} error)" if errors else "")})
+                self._send_json(200 if not errors or applied else 400, {"ok": bool(applied) and not errors, "applied": applied, "errors": errors, "changeset": cs})
+                return
+
+            if path == "/api/index/reindex":
+                if not (rt.state.get("features") or {}).get("semanticIndexV2", True):
+                    self._send_json(200, {"ok": False, "error": "semanticIndexV2 disabled"})
+                    return
+                rel_p = str(body.get("path") or "").strip()
+                if rel_p:
+                    res_ix = index_v2.reindex_file(rel_p, rt.root, read_fn=lambda r: agent.read_raw(r, root=rt.root))
+                else:
+                    rels = list(agent.iter_files(".", root=rt.root))
+                    res_ix = index_v2.reindex_workspace(rt.root, rels, read_fn=lambda r: agent.read_raw(r, root=rt.root))
+                self._send_json(200, res_ix)
+                return
+
+            if path == "/api/index/docs":
+                if not (rt.state.get("features") or {}).get("docsAndWebContext", True):
+                    self._send_json(403, {"ok": False, "error": "docsAndWebContext feature disabled"})
+                    return
+                url = str(body.get("url") or "").strip()
+                if not url:
+                    self._send_json(400, {"ok": False, "error": "url required"})
+                    return
+                res_doc = index_v2.index_docs_url(url, rt.root)
+                self._send_json(200 if res_doc.get("ok") else 400, res_doc)
+                return
+
+            if path == "/api/next_edit":
+                if not (rt.state.get("features") or {}).get("nextEditPrediction", True):
+                    self._send_json(200, {"ok": False, "suggestions": [], "disabled": True})
+                    return
+                rels = list(agent.iter_files(".", root=rt.root))
+                res_ne = next_edit.predict_next_edit(
+                    str(body.get("path") or ""),
+                    str(body.get("old_text") or ""),
+                    str(body.get("new_text") or ""),
+                    cursor_line=int(body.get("cursor_line") or 1),
+                    root=rt.root,
+                    rel_files=rels,
+                    read_fn=lambda r: agent.read_raw(r, root=rt.root),
+                    provider=str(body.get("provider") or rt.state.get("provider") or "auto"),
+                    pin_model=body.get("pin_model") or rt.state.get("pin_model"),
+                    latency_budget_ms=body.get("latency_budget_ms"),
+                    allow_llm=bool(body.get("allow_llm", False)),
+                )
+                self._send_json(200, res_ne)
+                return
+
+            if path == "/api/next_edit/config":
+                st_ne = next_edit.set_latency_budget(
+                    budget_ms=int(body.get("budget_ms") or 1800),
+                    reset_disabled=bool(body.get("reset_disabled", False)),
+                )
+                self._send_json(200, {"ok": True, **st_ne})
+                return
+
+            if path == "/api/memories":
+                act = str(body.get("action") or "save").strip().lower()
+                if act == "delete":
+                    key_d = str(body.get("key") or "").strip()
+                    if not key_d:
+                        self._send_json(400, {"ok": False, "error": "key required"})
+                        return
+                    mems = rules_hooks_router.delete_memory(STATE_DIR, key_d)
+                    self._send_json(200, {"ok": True, "memories": mems})
+                    return
+                if not body.get("approved"):
+                    self._send_json(400, {"ok": False, "error": "Explicit user approval required before saving memory."})
+                    return
+                key = str(body.get("key") or "").strip()
+                content = str(body.get("content") or "").strip()
+                if not key or not content:
+                    self._send_json(400, {"ok": False, "error": "key and content required"})
+                    return
+                item = rules_hooks_router.save_memory_approved(STATE_DIR, key, content, scope=str(body.get("scope") or "user"))
+                self._send_json(200, {"ok": True, "item": item, "memories": rules_hooks_router.list_memories(STATE_DIR)})
+                return
+
+            if path == "/api/hooks":
+                if rt.state.get("untrusted") or body.get("untrusted"):
+                    self._send_json(403, {"ok": False, "error": "Restricted Mode: cannot edit project hooks/allowlist in untrusted workspace."})
+                    return
+                saved = rules_hooks_router.save_hooks_config(rt.root, body or {})
+                self._send_json(200, {"ok": True, "hooks": saved})
+                return
+
+            if path == "/api/worktrees/spawn":
+                if rt.state.get("untrusted") or body.get("untrusted"):
+                    self._send_json(403, {"ok": False, "error": "Restricted Mode: worktree agents disabled in untrusted workspace."})
+                    return
+                if not (rt.state.get("features") or {}).get("backgroundAgentsAndArtifacts", True):
+                    self._send_json(403, {"ok": False, "error": "backgroundAgentsAndArtifacts feature disabled."})
+                    return
+                goal = str(body.get("goal") or "").strip()
+                if not goal:
+                    self._send_json(400, {"ok": False, "error": "goal required"})
+                    return
+                ok_w, res_w = worktree_manager.spawn_worktree_job(
+                    goal, rt.root, rt.state, agent.run_task, agent.load_project_context,
+                    hooks=rt.hooks, state_dir=STATE_DIR, provider=body.get("provider"),
+                )
+                self._send_json(200 if ok_w else 400, {"ok": ok_w, **(res_w if isinstance(res_w, dict) else {"error": res_w})})
+                return
+
+            if path == "/api/worktrees/merge":
+                if rt.state.get("untrusted") or body.get("untrusted"):
+                    self._send_json(403, {"ok": False, "error": "Restricted Mode: merge disabled in untrusted workspace."})
+                    return
+                jid = str(body.get("id") or "").strip()
+                ok_m, msg_m = worktree_manager.merge_worktree_job(jid, untrusted=bool(rt.state.get("untrusted") or body.get("untrusted")))
+                self._send_json(200 if ok_m else 400, {"ok": ok_m, "message": msg_m})
+                return
+
+            if path == "/api/worktrees/discard":
+                jid = str(body.get("id") or "").strip()
+                ok_d, msg_d = worktree_manager.discard_worktree_job(jid)
+                self._send_json(200 if ok_d else 400, {"ok": ok_d, "message": msg_d})
+                return
+
+            if path == "/api/browser/inspect_ui":
+                if not (rt.state.get("features") or {}).get("browserPreviewAgent", True):
+                    self._send_json(403, {"ok": False, "error": "browserPreviewAgent feature disabled"})
+                    return
+                url = str(body.get("url") or "").strip()
+                out_rel = str(body.get("path") or "browser_inspect.png").strip()
+                res_br = agent.tool(
+                    {"action": "browser", "op": "inspect_ui", "url": url, "path": out_rel, "wait_sec": float(body.get("wait_sec") or 0.9)},
+                    session={"root": rt.root, "mode": "agent", "role": "coder", "edited": set(), "features": dict(rt.state.get("features") or DEFAULT_FEATURES)},
+                    hooks=rt.hooks,
+                )
+                try:
+                    parsed = json.loads(res_br) if isinstance(res_br, str) and res_br.strip().startswith("{") else None
+                except Exception:
+                    parsed = None
+                if parsed:
+                    self._send_json(200 if parsed.get("ok") else 400, parsed)
+                else:
+                    self._send_json(200 if not str(res_br).startswith("ERROR:") else 400, {"ok": not str(res_br).startswith("ERROR:"), "message": res_br})
+                return
+
+            if path == "/api/eval/run":
+                if not (rt.state.get("features") or {}).get("modelRouterAndEval", True):
+                    self._send_json(403, {"ok": False, "error": "modelRouterAndEval feature disabled"})
+                    return
+                pv = str(body.get("provider") or rt.state.get("provider") or "auto")
+                pm = str(body.get("model") or rt.state.get("pin_model") or "engine")
+                use_live = bool(body.get("live_llm"))
+                def _live_ping(prov_id, mod_id):
+                    m_eff = None if mod_id in ("", "auto", "engine") else mod_id
+                    return providers.test_provider(prov_id, model=m_eff)
+                try:
+                    summary, hist = rules_hooks_router.run_eval_harness(
+                        STATE_DIR, version="0.9.0", provider=pv, model=pm,
+                        live_ping_fn=(_live_ping if use_live else None),
+                    )
+                    self._send_json(200, {"ok": True, **summary, "history": hist})
+                except Exception as e:
+                    self._send_json(500, {"ok": False, "error": str(e)})
                 return
 
             self._send_json(404, {"error": "not found"})

@@ -483,7 +483,7 @@ def refresh_providers(check_local=True):
 
 def save_env_key(var_name, value):
     if os.environ.get("HELLOGEMINI_NO_DOTENV_WRITE") == "1":
-        return False, "Use VS Code SecretStorage (in-memory only; .env write disabled)"
+        return False, "Use Studio SecretStorage (in-memory only; .env write disabled)"
     var_name = re.sub(r"[^A-Za-z0-9_]", "", str(var_name or "").strip().upper())
     val = _unq(value)
     if not var_name or not val:

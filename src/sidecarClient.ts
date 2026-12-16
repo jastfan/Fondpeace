@@ -6,6 +6,28 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { SecretManager } from "./secrets";
 
+export const FEATURE_FLAG_KEYS = [
+  "composerReview",
+  "shadowVerify",
+  "semanticIndexV2",
+  "nextEditPrediction",
+  "memoriesAndCustomCommands",
+  "backgroundAgentsAndArtifacts",
+  "browserPreviewAgent",
+  "docsAndWebContext",
+  "hooksAndAllowlist",
+  "modelRouterAndEval",
+] as const;
+
+export function readFeatureFlags(): Record<string, boolean> {
+  const cfg = vscode.workspace.getConfiguration("hellogemini");
+  const out: Record<string, boolean> = {};
+  for (const k of FEATURE_FLAG_KEYS) {
+    out[k] = Boolean(cfg.get<boolean>(`features.${k}`, true));
+  }
+  return out;
+}
+
 export interface AgentRoleInfo {
   id: string;
   name: string;

@@ -933,9 +933,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   <div id="task-steps-bar" class="task-steps-bar"></div>
   <div class="messages" id="messages">
     <div class="empty" id="empty-state">
-      <strong>HelloGemini Agent v0.8.0</strong><br />
+      <strong>HelloGemini Agent v0.9.0</strong><br />
       Modes: <code>Agent</code> (Studio diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A), plus <code>/team</code> &amp; <code>Ctrl+I</code> Agent Workspace.<br /><br />
-      Type <code>@</code> (<code>@codebase</code>, <code>@diff</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> slash commands, attach screenshots (📷), use <code>Models</code> Hub &amp; <code>Smart Apply</code>.
+      Type <code>@</code> (<code>@codebase</code>, <code>@docs</code>, <code>@web</code>, <code>@diff</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> custom commands, attach screenshots (📷), use <code>Models</code> Hub &amp; <code>Composer</code>.
     </div>
   </div>
 
@@ -1045,6 +1045,86 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           <button id="btn-mcp-save" class="primary" type="button" style="padding:3px 8px;font-size:11px;">Save MCP Server</button>
         </div>
       </div>
+
+      <div class="hub-box" id="index-v2-box">
+        <div class="hub-title">
+          <span>Semantic Index v2 &amp; @docs</span>
+          <button id="btn-index-reindex" type="button" style="padding:2px 6px;font-size:10px;">Reindex Workspace</button>
+        </div>
+        <div id="index-status-text" style="color:var(--muted);font-size:11px;">Checking index state...</div>
+        <div class="row">
+          <input id="docs-url-input" type="text" style="flex:1;" placeholder="https://docs.python.org/... URL to index for @docs" />
+          <button id="btn-index-docs" class="primary" type="button" style="padding:3px 8px;font-size:11px;">Index URL</button>
+        </div>
+        <div id="index-docs-result" style="font-size:10.5px;color:var(--muted);"></div>
+      </div>
+
+      <div class="hub-box" id="composer-review-box">
+        <div class="hub-title">
+          <span>Multi-File Composer &amp; Shadow Verify</span>
+          <span id="cmp-shadow-badge" class="pill-info">Ready</span>
+        </div>
+        <input id="cmp-goal" type="text" placeholder="Refactor goal (e.g. Rename helper across 3 files)" />
+        <textarea id="cmp-edits-json" rows="2" placeholder='Optional JSON edits: [{"path":"a.py","content":"..."}]' style="width:100%;font-family:monospace;font-size:10.5px;"></textarea>
+        <div class="row" style="flex-wrap:wrap;gap:4px;">
+          <button id="btn-cmp-propose" class="primary" type="button" style="padding:3px 7px;font-size:10.5px;">Propose + Shadow Verify</button>
+          <button id="btn-cmp-verify" type="button" style="padding:3px 7px;font-size:10.5px;">Re-Verify</button>
+          <button id="btn-cmp-apply" class="primary" type="button" style="padding:3px 7px;font-size:10.5px;">Apply Accepted</button>
+          <button id="btn-cmp-undo" type="button" style="padding:3px 7px;font-size:10.5px;">Undo Task</button>
+        </div>
+        <div id="cmp-review-list" style="display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--muted);font-size:11px;">No active multi-file changeset yet.</div>
+        </div>
+      </div>
+
+      <div class="hub-box" id="browser-qa-box">
+        <div class="hub-title"><span>Browser Preview QA (CDP)</span></div>
+        <div class="row">
+          <input id="br-url" type="text" style="flex:1;" placeholder="http://127.0.0.1:8080/index.html" />
+          <button id="btn-br-inspect" class="primary" type="button" style="padding:3px 8px;font-size:11px;">Inspect UI</button>
+        </div>
+        <div id="br-result" style="font-size:11px;color:var(--muted);">Run Inspect UI to capture viewport screenshot &amp; detect overflow/clipped/console bugs.</div>
+      </div>
+
+      <div class="hub-box" id="hooks-memories-box">
+        <div class="hub-title"><span>Rules, Memories &amp; Project Hooks</span></div>
+        <div id="rules-scoped-box" style="font-size:10.5px;color:var(--muted);">Scoped rules: loading...</div>
+        <div class="row">
+          <label style="font-size:10.5px;">Approvals:</label>
+          <select id="hooks-approval-mode" style="flex:1;font-size:11px;">
+            <option value="auto-read">auto-read (Guarded)</option>
+            <option value="auto-safe">auto-safe (Allowlisted commands)</option>
+            <option value="ask-every">ask-every (Strict)</option>
+          </select>
+        </div>
+        <input id="hooks-pre" type="text" placeholder="pre_edit hook command (optional)" />
+        <input id="hooks-post" type="text" placeholder="post_edit hook command (e.g. python -m py_compile {file})" />
+        <input id="hooks-allow" type="text" placeholder="allow_commands (comma-separated prefixes, e.g. pytest, npm test)" />
+        <div class="row" style="justify-content:flex-end;">
+          <button id="btn-hooks-save" class="primary" type="button" style="padding:3px 8px;font-size:11px;">Save Hooks &amp; Policy</button>
+        </div>
+        <div class="row" style="margin-top:4px;">
+          <input id="mem-key" type="text" style="width:90px;" placeholder="key" />
+          <input id="mem-val" type="text" style="flex:1;" placeholder="Persistent preference..." />
+          <button id="btn-mem-save" type="button" style="padding:3px 7px;font-size:10.5px;">Save Memory</button>
+        </div>
+        <div id="memories-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
+
+      <div class="hub-box" id="worktree-manager-box">
+        <div class="hub-title">
+          <span>Background Worktree Agents &amp; Artifacts</span>
+          <span id="ram-guard-badge" class="pill-info">RAM: --</span>
+        </div>
+        <div class="row">
+          <input id="wt-goal" type="text" style="flex:1;" placeholder="Task to run in isolated git worktree..." />
+          <button id="btn-wt-spawn" class="primary" type="button" style="padding:3px 7px;font-size:10.5px;">Spawn</button>
+          <button id="btn-wt-refresh" type="button" style="padding:3px 6px;font-size:10.5px;">Refresh</button>
+        </div>
+        <div id="wt-jobs-list" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div id="artifacts-list" style="display:flex;flex-direction:column;gap:4px;font-size:10.5px;"></div>
+        <pre id="artifact-viewer" class="card-cmd" style="display:none;max-height:140px;overflow:auto;"></pre>
+      </div>
     </div>
   </div>
   <div id="tab-improve" class="tab-pane">
@@ -1087,6 +1167,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <div id="improve-history-list" style="display:flex;flex-direction:column;gap:5px;">
           <div style="color:var(--muted);">No suggestions reviewed yet.</div>
         </div>
+      </div>
+      <div class="hub-box" id="eval-harness-box">
+        <div class="hub-title">
+          <span>10-Task Benchmark Eval Harness</span>
+          <button id="btn-eval-run" class="primary" type="button" style="padding:2px 7px;font-size:10px;">Run 10-Task Eval</button>
+        </div>
+        <label class="row" style="font-size:10.5px;gap:5px;cursor:pointer;">
+          <input id="eval-live-chk" type="checkbox" />
+          <span>Include live model inference ping</span>
+        </label>
+        <div id="eval-summary-line" style="font-size:11px;color:var(--muted);">No eval runs recorded yet.</div>
+        <div id="eval-history-list" style="display:flex;flex-direction:column;gap:4px;"></div>
       </div>
     </div>
   </div>
@@ -1172,6 +1264,16 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     hubDownloads: {},
     improveData: null,
     improveHistory: [],
+    costUsd: 0,
+    ram: null,
+    indexStatus: null,
+    hooksConfig: null,
+    customCommands: [],
+    activeChangeset: null,
+    memories: [],
+    worktrees: [],
+    artifacts: [],
+    evalState: null,
   };
 
   const ROLE_DESCS = {
@@ -1763,8 +1865,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const u = state.tokenUsage || { prompt: 0, output: 0, cached: 0, thoughts: 0, total: 0 };
     const total = Number(u.total || 0);
     const fmt = total >= 1000 ? (total / 1000).toFixed(1).replace(/\\.0$/, "") + "k" : String(total);
-    tokenChipEl.textContent = "Tok: " + fmt;
-    tokenChipEl.title = "Session tokens — in: " + (u.prompt || 0) + ", out: " + (u.output || 0) + ", cached: " + (u.cached || 0) + ", think: " + (u.thoughts || 0);
+    const costStr = state.costUsd > 0 ? (" · $" + Number(state.costUsd).toFixed(4)) : "";
+    tokenChipEl.textContent = "Tok: " + fmt + costStr;
+    tokenChipEl.title = "Session tokens — in: " + (u.prompt || 0) + ", out: " + (u.output || 0) + ", cached: " + (u.cached || 0) + ", think: " + (u.thoughts || 0) + costStr;
   }
 
   function renderWorkspaceInspector() {
@@ -2197,7 +2300,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       return;
     }
     const q = val.toLowerCase();
-    const matches = SLASH_CMDS.filter((c) => c.cmd.startsWith(q));
+    const extraCmds = (Array.isArray(state.customCommands) ? state.customCommands : [])
+      .map((c) => {
+        const cn = String(c.name || "").startsWith("/") ? String(c.name) : ("/" + String(c.name || ""));
+        return { cmd: cn, desc: (c.source || "custom") + ": " + String(c.description || c.template || c.prompt || "").slice(0, 50) };
+      })
+      .filter((c) => !SLASH_CMDS.some((b) => b.cmd === c.cmd));
+    const matches = SLASH_CMDS.concat(extraCmds).filter((c) => c.cmd.startsWith(q));
     if (!matches.length) { closeSlashPopup(); return; }
     state.slashItems = matches;
     state.slashIndex = Math.min(state.slashIndex, matches.length - 1);
@@ -2707,8 +2816,15 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       }
       if (msg.tokenUsage) {
         state.tokenUsage = msg.tokenUsage;
-        renderTokenChip();
       }
+      if (typeof msg.costUsd === "number") {
+        state.costUsd = msg.costUsd;
+      }
+      renderTokenChip();
+      if (msg.ram) state.ram = msg.ram;
+      if (msg.indexStatus) state.indexStatus = msg.indexStatus;
+      if (msg.hooksConfig) state.hooksConfig = msg.hooksConfig;
+      if (Array.isArray(msg.customCommands)) state.customCommands = msg.customCommands;
       if (Array.isArray(msg.favorites)) state.favorites = msg.favorites;
       if (msg.checkpoints) {
         state.checkpoints = msg.checkpoints;
@@ -2784,6 +2900,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         state.nativeTools = msg.nativeTools;
         updateNativeToolsBtnUi();
       }
+      if (typeof msg.costUsd === "number") state.costUsd = msg.costUsd;
+      if (msg.ram) state.ram = msg.ram;
+      if (msg.indexStatus) state.indexStatus = msg.indexStatus;
+      if (msg.hooksConfig) state.hooksConfig = msg.hooksConfig;
+      if (Array.isArray(msg.customCommands)) state.customCommands = msg.customCommands;
       if ("workspaceTrusted" in msg) {
         state.workspaceTrusted = Boolean(msg.workspaceTrusted);
         updateToolWarning();
@@ -2853,6 +2974,76 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "workspaceTrustChanged") {
       state.workspaceTrusted = Boolean(msg.trusted);
       updateToolWarning();
+    } else if (msg.type === "studioAdvancedState") {
+      if (msg.composer && Array.isArray(msg.composer.changesets) && msg.composer.changesets.length) {
+        state.activeChangeset = msg.composer.changesets[0];
+      }
+      if (msg.index) state.indexStatus = msg.index;
+      if (msg.memories && Array.isArray(msg.memories.memories)) state.memories = msg.memories.memories;
+      if (msg.hooks && msg.hooks.hooks) state.hooksConfig = msg.hooks.hooks;
+      if (msg.worktrees) {
+        if (Array.isArray(msg.worktrees.jobs)) state.worktrees = msg.worktrees.jobs;
+        if (msg.worktrees.ram) state.ram = msg.worktrees.ram;
+      }
+      if (msg.artifacts && Array.isArray(msg.artifacts.artifacts)) state.artifacts = msg.artifacts.artifacts;
+      renderAdvancedExploreBoxes(msg.rules);
+    } else if (msg.type === "composerState") {
+      if (msg.error) showInfoBanner(msg.error);
+      if (msg.activeChangeset) state.activeChangeset = msg.activeChangeset;
+      renderComposerBox();
+    } else if (msg.type === "composerApplyResult") {
+      const d = msg.data || {};
+      const msgTxt = d.error ? d.error : ("Composer applied: " + (Array.isArray(d.applied) ? d.applied.join(", ") : "done"));
+      showInfoBanner(msgTxt);
+      if (d.changeset) state.activeChangeset = d.changeset;
+      renderComposerBox();
+    } else if (msg.type === "indexStatusResult") {
+      state.indexStatus = msg.data || null;
+      renderIndexBox();
+    } else if (msg.type === "indexDocsResult") {
+      if (msg.status) state.indexStatus = msg.status;
+      renderIndexBox();
+      const outEl = document.getElementById("index-docs-result");
+      const d = msg.data || {};
+      if (outEl) outEl.textContent = d.ok ? ("Indexed " + (d.title || d.url) + " (" + (d.chunks || 0) + " chunks)") : ("Error: " + (d.error || "failed"));
+    } else if (msg.type === "memoriesResult") {
+      if (msg.data && Array.isArray(msg.data.memories)) state.memories = msg.data.memories;
+      renderHooksMemoriesBox();
+    } else if (msg.type === "hooksResult") {
+      if (msg.data && msg.data.hooks) state.hooksConfig = msg.data.hooks;
+      renderHooksMemoriesBox();
+      showInfoBanner("Saved .hellogemini/hooks.json & approval policy.");
+    } else if (msg.type === "worktreesResult") {
+      const d = msg.data || {};
+      if (d.error) showInfoBanner(d.error);
+      if (Array.isArray(d.jobs)) state.worktrees = d.jobs;
+      if (d.ram) state.ram = d.ram;
+      if (msg.artifacts && Array.isArray(msg.artifacts.artifacts)) state.artifacts = msg.artifacts.artifacts;
+      if (msg.notice) showInfoBanner(msg.notice);
+      renderWorktreesBox();
+    } else if (msg.type === "artifactContent") {
+      const viewer = document.getElementById("artifact-viewer");
+      if (viewer) {
+        const d = msg.data || {};
+        viewer.style.display = "block";
+        viewer.textContent = d.ok ? (d.content || "(empty)") : ("Error: " + (d.error || "not found"));
+      }
+    } else if (msg.type === "browserInspectResult") {
+      const box = document.getElementById("br-result");
+      const d = msg.data || {};
+      if (box) {
+        if (d.error) {
+          box.textContent = "Error: " + d.error;
+        } else {
+          const iss = Array.isArray(d.issues) ? d.issues : [];
+          box.innerHTML = '<div><strong>' + escHtml(d.url || "Page") + '</strong> · Status: ' + (iss.length ? ('<span class="pill-err">' + iss.length + ' issue(s)</span>') : '<span class="pill-ok">Clean UI</span>') + '</div>'
+            + (iss.length ? '<div style="margin-top:3px;">' + iss.map((x) => escHtml(String(x))).join("<br/>") + '</div>' : "")
+            + (d.screenshot ? '<div style="margin-top:3px;color:var(--muted);">Screenshot: <code>' + escHtml(d.screenshot) + '</code></div>' : "");
+        }
+      }
+    } else if (msg.type === "evalState") {
+      state.evalState = msg.data || null;
+      renderEvalBox(msg.ran);
     } else if (msg.type === "exploreSearchResult") {
       renderExploreResults(msg);
     } else if (msg.type === "mcpListResult") {
@@ -2976,6 +3167,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         if (Array.isArray(data.edited) && data.edited.length) {
           metaParts.push("edited: " + data.edited.join(", "));
         }
+        if (typeof data.cost_usd === "number" && data.cost_usd > 0) {
+          metaParts.push("$" + Number(data.cost_usd).toFixed(4));
+        }
+        if (typeof data.session_cost_usd === "number") {
+          state.costUsd = Number(data.session_cost_usd);
+          renderTokenChip();
+        }
         finalizeAssistantBubble(data.message || state.activeRawText, metaParts.filter(Boolean).join(" • "));
         setStreaming(false);
       } else if (ev.type === "error") {
@@ -3010,6 +3208,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "resetChatUi") {
       clearChatUi();
       state.tokenUsage = { prompt: 0, output: 0, cached: 0, thoughts: 0, total: 0 };
+      state.costUsd = 0;
       renderTokenChip();
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       renderHistoryList();
@@ -3040,13 +3239,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       state.hubLoaded = true;
       vscode.postMessage({ type: "hubStatus" });
       runHubSearch();
-    } else if (state.activeTab === "explore" && !state.exploreLoaded) {
-      state.exploreLoaded = true;
-      vscode.postMessage({ type: "mcpList" });
-      runExploreSearch();
-    } else if (state.activeTab === "improve" && !state.improveLoaded) {
-      state.improveLoaded = true;
-      vscode.postMessage({ type: "improveLoad" });
+    } else if (state.activeTab === "explore") {
+      if (!state.exploreLoaded) {
+        state.exploreLoaded = true;
+        vscode.postMessage({ type: "mcpList" });
+        runExploreSearch();
+      }
+      vscode.postMessage({ type: "studioAdvancedLoad" });
+    } else if (state.activeTab === "improve") {
+      if (!state.improveLoaded) {
+        state.improveLoaded = true;
+        vscode.postMessage({ type: "improveLoad" });
+      }
+      vscode.postMessage({ type: "evalLoad" });
     }
   }
 
@@ -3567,6 +3772,244 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   if (btnRulesPill) btnRulesPill.addEventListener("click", () => vscode.postMessage({ type: "openSettingsCenter" }));
   const btnThemePill = document.getElementById("btn-theme-pill");
   if (btnThemePill) btnThemePill.addEventListener("click", () => vscode.postMessage({ type: "switchTheme" }));
+
+  function renderIndexBox() {
+    const stEl = document.getElementById("index-status-text");
+    if (!stEl) return;
+    const d = state.indexStatus || {};
+    if (d.error) { stEl.textContent = "Index error: " + d.error; return; }
+    const vecTxt = d.embed_model ? ("Ollama vectors (" + d.embed_model + ")") : "Hybrid BM25+AST (Ollama nomic-embed-text not pulled)";
+    stEl.textContent = "Backend: " + vecTxt + " · Files: " + (d.files || 0) + " · Chunks: " + (d.chunks || 0) + " · Docs URLs: " + ((d.docs_urls && d.docs_urls.length) || 0);
+  }
+
+  function renderComposerBox() {
+    const badge = document.getElementById("cmp-shadow-badge");
+    const list = document.getElementById("cmp-review-list");
+    const cs = state.activeChangeset;
+    if (badge) {
+      if (!cs) { badge.className = "pill-info"; badge.textContent = "Ready"; }
+      else if (cs.shadow && cs.shadow.verified) { badge.className = "pill-ok"; badge.textContent = "shadow: verified"; }
+      else if (cs.shadow && cs.shadow.verified === false) { badge.className = "pill-err"; badge.textContent = "shadow: fails"; }
+      else { badge.className = "pill-info"; badge.textContent = cs.status || "pending"; }
+    }
+    if (!list) return;
+    if (!cs || !Array.isArray(cs.files) || !cs.files.length) {
+      list.innerHTML = '<div style="color:var(--muted);font-size:11px;">No active multi-file changeset yet.</div>';
+      return;
+    }
+    list.innerHTML = "";
+    if (cs.shadow && cs.shadow.summary) {
+      const shDiv = document.createElement("div");
+      shDiv.className = "card-cmd";
+      shDiv.textContent = "Shadow Verify (" + (cs.shadow.verified ? "PASS" : "FAIL") + "): " + cs.shadow.summary;
+      list.appendChild(shDiv);
+    }
+    for (const fe of cs.files) {
+      const fDiv = document.createElement("div");
+      fDiv.className = "hub-item";
+      fDiv.innerHTML = '<div class="row" style="justify-content:space-between;"><strong>' + escHtml(fe.path) + '</strong><span>+' + (fe.adds || 0) + ' -' + (fe.rems || 0) + ' (' + escHtml(fe.status) + ')</span></div>';
+      for (const h of (fe.hunks || [])) {
+        const hRow = document.createElement("div");
+        hRow.style.cssText = "border-top:1px solid var(--border);margin-top:4px;padding-top:4px;font-size:10px;";
+        hRow.innerHTML = '<div class="row" style="justify-content:space-between;"><span><code>' + escHtml(h.header || h.hunk_id) + '</code> [' + escHtml(h.status) + ']</span></div>'
+          + '<pre class="card-cmd" style="margin:3px 0;max-height:70px;overflow:auto;">' + escHtml(String(h.diff || "").slice(0, 450)) + '</pre>';
+        const btns = document.createElement("div");
+        btns.className = "hub-actions";
+        const bAcc = document.createElement("button"); bAcc.textContent = "Accept"; bAcc.className = h.status === "accepted" ? "primary" : "";
+        bAcc.addEventListener("click", () => vscode.postMessage({ type: "composerHunkDecision", id: cs.id, path: fe.path, hunk_id: h.hunk_id, status: "accepted" }));
+        const bRej = document.createElement("button"); bRej.textContent = "Reject"; bRej.className = h.status === "rejected" ? "danger" : "";
+        bRej.addEventListener("click", () => vscode.postMessage({ type: "composerHunkDecision", id: cs.id, path: fe.path, hunk_id: h.hunk_id, status: "rejected" }));
+        btns.appendChild(bAcc); btns.appendChild(bRej);
+        hRow.appendChild(btns);
+        fDiv.appendChild(hRow);
+      }
+      list.appendChild(fDiv);
+    }
+  }
+
+  function renderHooksMemoriesBox(rulesObj) {
+    const rBox = document.getElementById("rules-scoped-box");
+    if (rBox && rulesObj && Array.isArray(rulesObj.files)) {
+      rBox.textContent = rulesObj.files.length ? ("Scoped rules: " + rulesObj.files.join(", ")) : "No scoped rules found.";
+    }
+    const h = state.hooksConfig || {};
+    const sel = document.getElementById("hooks-approval-mode");
+    const pre = document.getElementById("hooks-pre");
+    const post = document.getElementById("hooks-post");
+    const allow = document.getElementById("hooks-allow");
+    if (sel && h.approval_mode) sel.value = h.approval_mode;
+    if (pre) pre.value = Array.isArray(h.pre_edit) ? h.pre_edit.join(" ; ") : (h.pre_edit || "");
+    if (post) post.value = Array.isArray(h.post_edit) ? h.post_edit.join(" ; ") : (h.post_edit || "");
+    if (allow) allow.value = Array.isArray(h.allow_commands) ? h.allow_commands.join(", ") : "";
+    const memList = document.getElementById("memories-list");
+    if (memList) {
+      memList.innerHTML = "";
+      for (const m of (state.memories || [])) {
+        const it = document.createElement("div");
+        it.className = "row";
+        it.style.cssText = "justify-content:space-between;font-size:10.5px;border:1px solid var(--border);border-radius:4px;padding:3px 6px;";
+        it.innerHTML = '<span><strong>' + escHtml(m.key) + '</strong>: ' + escHtml(m.content) + '</span>';
+        const del = document.createElement("button"); del.textContent = "×"; del.style.padding = "0 5px";
+        del.addEventListener("click", () => vscode.postMessage({ type: "memoryDelete", key: m.key }));
+        it.appendChild(del);
+        memList.appendChild(it);
+      }
+    }
+  }
+
+  function renderWorktreesBox() {
+    const ramB = document.getElementById("ram-guard-badge");
+    if (ramB && state.ram) {
+      ramB.className = state.ram.low_ram ? "pill-warn" : "pill-info";
+      const avail = state.ram.avail_ram_gb !== undefined ? state.ram.avail_ram_gb : state.ram.free_gb;
+      const tot = state.ram.total_ram_gb !== undefined ? state.ram.total_ram_gb : state.ram.total_gb;
+      ramB.textContent = "RAM Free: " + avail + " / " + tot + " GB";
+    }
+    const list = document.getElementById("wt-jobs-list");
+    if (list) {
+      list.innerHTML = "";
+      for (const j of (state.worktrees || [])) {
+        const card = document.createElement("div");
+        card.className = "hub-item";
+        card.innerHTML = '<div class="row" style="justify-content:space-between;"><strong>' + escHtml(j.goal || j.id) + '</strong><span class="pill-info">' + escHtml(j.status) + '</span></div>'
+          + '<div style="font-size:10px;color:var(--muted);">Branch: <code>' + escHtml(j.branch || "") + '</code></div>'
+          + (j.diff_stat ? '<pre class="card-cmd" style="margin:2px 0;max-height:55px;overflow:auto;">' + escHtml(j.diff_stat) + '</pre>' : "")
+          + (j.error ? '<div style="color:#fecaca;font-size:10px;">' + escHtml(j.error) + '</div>' : "");
+        const acts = document.createElement("div");
+        acts.className = "hub-actions";
+        if (j.status === "completed") {
+          const bM = document.createElement("button"); bM.className = "primary"; bM.textContent = "Merge";
+          bM.addEventListener("click", () => vscode.postMessage({ type: "worktreeMerge", id: j.id }));
+          acts.appendChild(bM);
+        }
+        if (j.status !== "merged" && j.status !== "discarded") {
+          const bD = document.createElement("button"); bD.className = "danger"; bD.textContent = "Discard";
+          bD.addEventListener("click", () => vscode.postMessage({ type: "worktreeDiscard", id: j.id }));
+          acts.appendChild(bD);
+        }
+        card.appendChild(acts);
+        list.appendChild(card);
+      }
+    }
+    const aList = document.getElementById("artifacts-list");
+    if (aList) {
+      aList.innerHTML = "";
+      for (const a of (state.artifacts || []).slice(0, 6)) {
+        const tid = a.task_id || a.id || "";
+        const files = Array.isArray(a.files) && a.files.length ? a.files : ["plan.md", "walkthrough.md", "test_report.md"];
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.cssText = "justify-content:space-between;";
+        row.innerHTML = '<span>Artifact <code>' + escHtml(tid) + '</code></span>';
+        const btns = document.createElement("div"); btns.className = "row";
+        for (const fn of files.slice(0, 3)) {
+          const b = document.createElement("button"); b.textContent = fn; b.style.cssText = "font-size:9.5px;padding:1px 5px;";
+          b.addEventListener("click", () => vscode.postMessage({ type: "artifactRead", task_id: tid, file: fn }));
+          btns.appendChild(b);
+        }
+        row.appendChild(btns);
+        aList.appendChild(row);
+      }
+    }
+  }
+
+  function renderAdvancedExploreBoxes(rulesObj) {
+    renderIndexBox();
+    renderComposerBox();
+    renderHooksMemoriesBox(rulesObj);
+    renderWorktreesBox();
+  }
+
+  function renderEvalBox(justRan) {
+    const sumEl = document.getElementById("eval-summary-line");
+    const hList = document.getElementById("eval-history-list");
+    const d = state.evalState || {};
+    if (d.error && sumEl) { sumEl.textContent = "Eval error: " + d.error; return; }
+    const hist = Array.isArray(d.history) ? d.history : (d.version ? [d] : []);
+    const latest = d.version ? d : (hist.length ? hist[0] : null);
+    if (sumEl) {
+      sumEl.textContent = latest
+        ? ((justRan ? "Latest Run — " : "Last Run — ") + latest.version + " (" + latest.provider + "/" + latest.model + "): " + latest.passed + "/" + latest.total + " passed (" + latest.pass_rate + "%)")
+        : "Click Run 10-Task Eval to benchmark safety, semantic index, composer, shadow verify & hooks.";
+    }
+    if (hList) {
+      hList.innerHTML = "";
+      for (const h of hist.slice(0, 5)) {
+        const r = document.createElement("div");
+        r.className = "row";
+        r.style.cssText = "justify-content:space-between;font-size:10.5px;border:1px solid var(--border);border-radius:4px;padding:3px 6px;";
+        r.innerHTML = '<span><strong>v' + escHtml(h.version || "?") + '</strong> · ' + escHtml((h.provider || "") + "/" + (h.model || "")) + '</span><span class="pill-ok">' + h.passed + "/" + h.total + " (" + h.pass_rate + "%)</span>";
+        hList.appendChild(r);
+      }
+    }
+  }
+
+  const btnEvalRun = document.getElementById("btn-eval-run");
+  if (btnEvalRun) btnEvalRun.addEventListener("click", () => {
+    const chk = document.getElementById("eval-live-chk");
+    const sumEl = document.getElementById("eval-summary-line");
+    if (sumEl) sumEl.textContent = "Running 10-task benchmark suite...";
+    vscode.postMessage({ type: "evalRun", live_llm: Boolean(chk && chk.checked) });
+  });
+  const btnIdxReindex = document.getElementById("btn-index-reindex");
+  if (btnIdxReindex) btnIdxReindex.addEventListener("click", () => vscode.postMessage({ type: "indexReindex" }));
+  const btnIdxDocs = document.getElementById("btn-index-docs");
+  if (btnIdxDocs) btnIdxDocs.addEventListener("click", () => {
+    const inp = document.getElementById("docs-url-input");
+    if (inp && inp.value.trim()) vscode.postMessage({ type: "indexDocsUrl", url: inp.value.trim() });
+  });
+  const btnCmpProp = document.getElementById("btn-cmp-propose");
+  if (btnCmpProp) btnCmpProp.addEventListener("click", () => {
+    const goal = (document.getElementById("cmp-goal") || {}).value || "Multi-file Refactor";
+    const rawEdits = (document.getElementById("cmp-edits-json") || {}).value || "";
+    let edits = [];
+    if (rawEdits.trim()) {
+      try { edits = JSON.parse(rawEdits); } catch { showInfoBanner("Invalid JSON in Composer edits box."); return; }
+    }
+    if (!Array.isArray(edits) || !edits.length) {
+      showInfoBanner("Provide edits JSON or ask Agent in Chat to generate multi-file changes.");
+      return;
+    }
+    vscode.postMessage({ type: "composerPropose", goal, edits, shadow_verify: true });
+  });
+  const btnCmpVerify = document.getElementById("btn-cmp-verify");
+  if (btnCmpVerify) btnCmpVerify.addEventListener("click", () => {
+    if (state.activeChangeset) vscode.postMessage({ type: "composerShadowVerify", id: state.activeChangeset.id });
+  });
+  const btnCmpApply = document.getElementById("btn-cmp-apply");
+  if (btnCmpApply) btnCmpApply.addEventListener("click", () => {
+    if (state.activeChangeset) vscode.postMessage({ type: "composerApply", id: state.activeChangeset.id });
+  });
+  const btnCmpUndo = document.getElementById("btn-cmp-undo");
+  if (btnCmpUndo) btnCmpUndo.addEventListener("click", () => vscode.postMessage({ type: "undoLastChange" }));
+  const btnBrInspect = document.getElementById("btn-br-inspect");
+  if (btnBrInspect) btnBrInspect.addEventListener("click", () => {
+    const url = ((document.getElementById("br-url") || {}).value || "").trim();
+    if (url) vscode.postMessage({ type: "browserInspectUi", url });
+  });
+  const btnHooksSave = document.getElementById("btn-hooks-save");
+  if (btnHooksSave) btnHooksSave.addEventListener("click", () => {
+    vscode.postMessage({
+      type: "hooksSave",
+      approval_mode: ((document.getElementById("hooks-approval-mode") || {}).value || "auto-read"),
+      pre_edit: ((document.getElementById("hooks-pre") || {}).value || ""),
+      post_edit: ((document.getElementById("hooks-post") || {}).value || ""),
+      allow_commands: ((document.getElementById("hooks-allow") || {}).value || ""),
+    });
+  });
+  const btnMemSave = document.getElementById("btn-mem-save");
+  if (btnMemSave) btnMemSave.addEventListener("click", () => {
+    const k = ((document.getElementById("mem-key") || {}).value || "").trim();
+    const v = ((document.getElementById("mem-val") || {}).value || "").trim();
+    if (k && v) vscode.postMessage({ type: "memorySave", key: k, content: v });
+  });
+  const btnWtSpawn = document.getElementById("btn-wt-spawn");
+  if (btnWtSpawn) btnWtSpawn.addEventListener("click", () => {
+    const gTxt = ((document.getElementById("wt-goal") || {}).value || "").trim();
+    if (gTxt) vscode.postMessage({ type: "worktreeSpawn", goal: gTxt });
+  });
+  const btnWtRefresh = document.getElementById("btn-wt-refresh");
+  if (btnWtRefresh) btnWtRefresh.addEventListener("click", () => vscode.postMessage({ type: "worktreesRefresh" }));
 
   vscode.postMessage({ type: "webviewReady" });
 })();
