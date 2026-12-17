@@ -1,0 +1,55 @@
+name: CI - FondPeace Extension
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and compile TypeScript + sidecar
+        run: |
+          npm ci
+          npm run compile
+
+      - name: Syntax-check Python sidecar & test Desktop Python agent sync
+        run: |
+          python3 -m py_compile sidecar/*.py
+          python3 - <<'PY'
+          import os, sys, tempfile
+          sys.path.insert(0, os.path.abspath("sidecar"))
+          import agents_registry
+          with tempfile.TemporaryDirectory() as td:
+              agents_registry.sync_desktop_agents(td)
+              py_files = [f for f in os.listdir(td) if f.endswith(".py")]
+              json_files = [f for f in os.listdir(td) if f.endswith(".json")]
+              assert len(py_files) == 21, f"Expected 21 .py files, got {len(py_files)}"
+              assert len(json_files) == 20, f"Expected 20 .json files, got {len(json_files)}"
+              for f in py_files:
+                  import py_compile
+                  py_compile.compile(os.path.join(td, f), doraise=True)
+          print("VERIFIED_AGENTS_SYNC_AND_PY_COMPILE")
+          PY
+
+      - name: Package VSIX
+        run: npx @vscode/vsce package --no-dependencies -o fondpeace-agent.vsix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fondpeace-agent-vsix
+          path: fondpeace-agent.vsix

@@ -138,7 +138,7 @@ def parse_cli(argv):
     opts = {
         "root": "workspace", "auto": False, "smart": False, "verify": True,
         "steps": MAX_STEPS, "task": None, "web": False, "port": 8765, "open": False,
-        "provider": "auto", "native_tools": False,
+        "provider": "auto", "native_tools": False, "role": "coder",
     }
     pos, i = [], 0
     while i < len(argv):
@@ -155,6 +155,8 @@ def parse_cli(argv):
             opts["open"] = True
         elif a == "--native-tools":
             opts["native_tools"] = True
+        elif a == "--role" and i + 1 < len(argv):
+            opts["role"] = argv[i + 1].strip().lower(); i += 1
         elif a == "--provider" and i + 1 < len(argv):
             opts["provider"] = argv[i + 1].strip().lower(); i += 1
         elif a == "--port" and i + 1 < len(argv):
@@ -2862,6 +2864,7 @@ def main():
         "max_steps": OPTS["steps"],
         "provider": OPTS["provider"],
         "native_tools": OPTS["native_tools"],
+        "role": OPTS.get("role", "coder"),
         "mode": "agent",
         "temperature": 0.2,
         "max_out": 8192,

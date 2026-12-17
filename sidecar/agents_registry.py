@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """agents_registry.py - Persistent Desktop-backed FondPeace Agent Roster & Specialist Specs."""
+import ast
 import json
 import os
 import re
+import shutil
 
 
 def resolve_desktop_agents_dir():
@@ -299,35 +301,53 @@ def _render_desktop_readme(specs):
         "",
         f"**Active Desktop Agents Folder:** `{DESKTOP_AGENTS_DIR}`",
         "",
-        "## Quick Start (Run & Test Local Agents in FondPeace Studio)",
+        "## Quick Start (Run & Test Local Agents via IDE or Python)",
         "",
-        "1. Open **FondPeace Studio** (`Ctrl+L` opens FondPeace Chat; click **FP** on the Left Activity Bar to open the Agent Roster; click **`✦` Sparkle** at top-right or **FondPeace** in the bottom Status Bar for the Quick Menu).",
-        "2. Pick any specialist from the **Role dropdown**, click a **Roster Card** on the left, or use **Manager (Coordinator)** + **Manager's Assistant** to orchestrate multiple agents at once.",
-        "3. To run the multi-stage pipeline on any task, type `/team <your goal>` in Chat.",
-        "4. To discover new public GitHub repos, `AGENTS.md` patterns, MCP servers, and `.env.example` schemas without duplicates, open the **Scout** tab (or select **GitHub & Repo Scout**).",
+        "Every specialist exists BOTH as a clean `<agent>.py` executable Python script AND `<agent>.json` config right here in this folder.",
         "",
-        "## Adding or Customizing Your Own Local Agent (JSON)",
+        "1. **Inside FondPeace Studio:** `Ctrl+L` opens FondPeace Chat; click **FP** on the Left Activity Bar to pick any Agent card, click **`✦` Sparkle** at top-right or **FondPeace** in the bottom Status Bar for the Quick Menu.",
+        "2. **From Terminal / Python CLI:** Run any specialist `.py` directly:",
+        "   - `python coder.py --info` (view role prompt, sidecar path & ready AI providers)",
+        "   - `python coder.py --list` (list all built-in + custom `.py`/`.json` agents)",
+        "   - `python github_scout.py --scout \"AGENTS.md mcp server\"` (live GitHub Scout scan)",
+        "   - `python coder.py \"Explain auth flow\" --workspace C:\\path\\to\\project`",
+        "   - `python manager.py --workspace C:\\path\\to\\project` (interactive specialist session)",
+        "3. **Team Pipeline in Chat:** Type `/team <your goal>` in FondPeace Chat to orchestrate Manager -> Architect -> Coder -> Tester -> Reviewer.",
+        "4. **GitHub & `AGENTS.md` Autonomous Scout:** Open the **Scout** tab or run `python github_scout.py --discoveries`.",
         "",
-        "1. Create or copy any `<my_agent>.json` file inside this folder (`~/Desktop/FondPeace/`).",
-        "2. Set `\"custom\": true` so built-in sync updates never overwrite your changes.",
-        "3. Example custom agent (`~/Desktop/FondPeace/api_tester.json`):",
+        "## Adding Your Own Custom Agent (Python `.py` or JSON `.json`)",
         "",
-        "```json",
-        "{",
-        "  \"id\": \"api_tester\",",
-        "  \"name\": \"API Load & Contract QA\",",
-        "  \"category\": \"Quality\",",
-        "  \"access\": \"Write + Tools\",",
-        "  \"read_only\": false,",
-        "  \"cross_folder\": true,",
-        "  \"custom\": true,",
-        "  \"starter\": \"Test REST endpoints, status codes, schemas, and edge cases in \",",
-        "  \"summary\": \"Audits HTTP contracts, OpenAPI schemas, auth failures & latency cleanly.\",",
-        "  \"instruction\": \"Always read route handlers first, verify input validation and error codes with real requests, and report pass/fail tables.\"",
+        "1. Create either `<my_agent>.py` (defining `AGENT_SPEC = {...}`) OR `<my_agent>.json` in `~/Desktop/FondPeace/`.",
+        "2. Set `\"custom\": True` (Python) or `\"custom\": true` (JSON) so sync never overwrites your customizations.",
+        "3. Example Python custom agent (`~/Desktop/FondPeace/api_tester.py`):",
+        "",
+        "```python",
+        "#!/usr/bin/env python3",
+        "import sys",
+        "",
+        "AGENT_SPEC = {",
+        "    \"id\": \"api_tester\",",
+        "    \"name\": \"API Load & Contract QA\",",
+        "    \"category\": \"Quality\",",
+        "    \"access\": \"Write + Tools\",",
+        "    \"read_only\": False,",
+        "    \"cross_folder\": True,",
+        "    \"custom\": True,",
+        "    \"starter\": \"Test REST endpoints, status codes, schemas, and edge cases in \",",
+        "    \"summary\": \"Audits HTTP contracts, OpenAPI schemas, auth failures & latency cleanly.\",",
+        "    \"instruction\": \"Read route handlers first, verify input validation & error codes, and report pass/fail tables.\",",
         "}",
+        "",
+        "def run(task=\"\", workspace=\".\", **kwargs):",
+        "    from desktop_agent_runner import execute_agent",
+        "    return execute_agent(AGENT_SPEC, task=task, workspace=workspace, **kwargs)",
+        "",
+        "if __name__ == \"__main__\":",
+        "    from desktop_agent_runner import main_cli",
+        "    sys.exit(main_cli(AGENT_SPEC, sys.argv[1:]))",
         "```",
         "",
-        "4. In FondPeace Studio, click **Sync** (header) or **Reload Agents JSON** (Explore tab). Your new specialist appears immediately in both the **Left Activity Bar** and the **Chat Role Selector** across all projects!",
+        "4. In FondPeace Studio, click **Sync** (header) or **Reload Agents** (Explore tab). Both `.py` and `.json` custom agents appear immediately in the Left Activity Bar and Chat Role Selector!",
         "",
         "## All Built-in & Custom Agents (" + str(len(specs)) + ")",
         "",
@@ -386,7 +406,8 @@ def _migrate_legacy_custom_agents(primary_dir):
                 src = os.path.join(legacy_dir, fn)
                 dst = os.path.join(primary_dir, fn)
                 try:
-                    data = json.load(open(src, encoding="utf-8"))
+                    with open(src, encoding="utf-8") as sf:
+                        data = json.load(sf)
                 except Exception:
                     continue
                 if isinstance(data, dict) and data.get("custom") and not os.path.exists(dst):
@@ -397,14 +418,96 @@ def _migrate_legacy_custom_agents(primary_dir):
             pass
 
 
+def _read_py_agent_spec(fp):
+    """Safely extract top-level `AGENT_SPEC = {...}` dict from a Python agent file via AST (never executes code)."""
+    try:
+        with open(fp, encoding="utf-8", errors="replace") as f:
+            src = f.read()
+        tree = ast.parse(src, filename=fp)
+    except Exception:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "AGENT_SPEC":
+                    try:
+                        val = ast.literal_eval(node.value)
+                        return val if isinstance(val, dict) else None
+                    except Exception:
+                        return None
+    return None
+
+
+def _render_agent_py_script(spec):
+    rid = spec["id"]
+    return "\n".join([
+        "#!/usr/bin/env python3",
+        f'r"""FondPeace Specialist Agent -- {spec["name"]} ({spec.get("category", "Custom")}).',
+        "",
+        "Run directly from terminal:",
+        f'    python {rid}.py "your task here" --workspace C:\\\\path\\\\to\\\\project',
+        f"    python {rid}.py --info",
+        f"    python {rid}.py --list",
+        '"""',
+        "import os",
+        "import sys",
+        "",
+        "_HERE = os.path.dirname(os.path.abspath(__file__))",
+        "if _HERE not in sys.path:",
+        "    sys.path.insert(0, _HERE)",
+        "",
+        "AGENT_SPEC = {",
+        f'    "id": {repr(rid)},',
+        f'    "name": {repr(spec["name"])},',
+        f'    "category": {repr(spec.get("category", "Custom"))},',
+        f'    "access": {repr(spec.get("access", "Write + Tools"))},',
+        f'    "read_only": {repr(bool(spec.get("read_only", False)))},',
+        f'    "cross_folder": {repr(bool(spec.get("cross_folder", True)))},',
+        f'    "custom": {repr(bool(spec.get("custom", False)))},',
+        f'    "starter": {repr(spec.get("starter", ""))},',
+        f'    "summary": {repr(spec.get("summary", ""))},',
+        f'    "instruction": {repr(spec.get("instruction", ""))},',
+        "}",
+        "",
+        "",
+        'def run(task="", workspace=".", provider="auto", auto_writes=False, smart=False, steps=25, mode="agent", info_only=False):',
+        '    """Execute this specialist agent via desktop_agent_runner."""',
+        "    from desktop_agent_runner import execute_agent",
+        "    return execute_agent(",
+        "        AGENT_SPEC,",
+        "        task=task,",
+        "        workspace=workspace,",
+        "        provider=provider,",
+        "        auto_writes=auto_writes,",
+        "        smart=smart,",
+        "        steps=steps,",
+        "        mode=mode,",
+        "        info_only=info_only,",
+        "    )",
+        "",
+        "",
+        'if __name__ == "__main__":',
+        "    from desktop_agent_runner import main_cli",
+        "    sys.exit(main_cli(AGENT_SPEC, sys.argv[1:]))",
+        "",
+    ])
+
+
 def sync_desktop_agents(target_dir=None):
-    """Ensure all default agent JSON definitions + README.md + RULES_GUIDE.md exist in Desktop/FondPeace."""
+    """Ensure all default agent JSON & executable Python (.py) files + runner + docs exist in Desktop/FondPeace."""
     out_dir = os.path.abspath(target_dir or DESKTOP_AGENTS_DIR)
     try:
         os.makedirs(out_dir, exist_ok=True)
         _migrate_legacy_custom_agents(out_dir)
+
+        runner_src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "desktop_agent_runner.py")
+        runner_dst = os.path.join(out_dir, "desktop_agent_runner.py")
+        if os.path.isfile(runner_src):
+            shutil.copy2(runner_src, runner_dst)
+
         for spec in DEFAULT_AGENT_SPECS:
             fp = os.path.join(out_dir, f"{spec['id']}.json")
+            py_fp = os.path.join(out_dir, f"{spec['id']}.py")
             existing = None
             if os.path.isfile(fp):
                 try:
@@ -412,13 +515,21 @@ def sync_desktop_agents(target_dir=None):
                         existing = json.load(f)
                 except Exception:
                     existing = None
-            if isinstance(existing, dict) and existing.get("custom"):
-                continue
+            existing_py = _read_py_agent_spec(py_fp) if os.path.isfile(py_fp) else None
+
             payload = dict(spec)
             payload.setdefault("custom", False)
-            with open(fp, "w", encoding="utf-8") as f:
-                json.dump(payload, f, indent=2, ensure_ascii=False)
-                f.write("\n")
+
+            if not (isinstance(existing, dict) and existing.get("custom")):
+                with open(fp, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, indent=2, ensure_ascii=False)
+                    f.write("\n")
+
+            if not (isinstance(existing_py, dict) and existing_py.get("custom")):
+                py_spec = existing if (isinstance(existing, dict) and existing.get("custom")) else payload
+                with open(py_fp, "w", encoding="utf-8") as pf:
+                    pf.write(_render_agent_py_script(py_spec))
+
         all_specs = list_all_specs(out_dir, sync=False)
         with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8") as rf:
             rf.write(_render_desktop_readme(all_specs))
@@ -430,7 +541,7 @@ def sync_desktop_agents(target_dir=None):
 
 
 def list_all_specs(target_dir=None, sync=True):
-    """Return ordered list of built-in + custom Desktop/FondPeace specs (plus legacy custom fallback)."""
+    """Return ordered list of built-in + custom Desktop/FondPeace (.json & .py) specs."""
     out_dir = os.path.abspath(target_dir or DESKTOP_AGENTS_DIR)
     if sync:
         sync_desktop_agents(out_dir)
@@ -439,40 +550,53 @@ def list_all_specs(target_dir=None, sync=True):
     for s in DEFAULT_AGENT_SPECS:
         by_id[s["id"]] = dict(s)
 
+    def _merge_raw(raw, fp):
+        if not isinstance(raw, dict):
+            return
+        rid = re.sub(r"[^a-z0-9_-]", "", str(raw.get("id") or os.path.splitext(os.path.basename(fp))[0]).strip().lower())
+        if not rid:
+            return
+        base = dict(by_id.get(rid) or {})
+        base.update({
+            "id": rid,
+            "name": str(raw.get("name") or base.get("name") or rid.replace("_", " ").title()),
+            "category": str(raw.get("category") or base.get("category") or "Custom"),
+            "access": str(raw.get("access") or base.get("access") or ("Read-Only" if raw.get("read_only") else "Write + Tools")),
+            "read_only": bool(raw.get("read_only", base.get("read_only", False))),
+            "cross_folder": bool(raw.get("cross_folder", base.get("cross_folder", True))),
+            "starter": str(raw.get("starter") or base.get("starter") or f"Work as {raw.get('name') or rid}: "),
+            "summary": str(raw.get("summary") or base.get("summary") or ""),
+            "instruction": str(raw.get("instruction") or base.get("instruction") or ""),
+            "custom": bool(raw.get("custom", rid not in by_id)),
+            "file": fp,
+        })
+        by_id[rid] = base
+        if rid not in order:
+            order.append(rid)
+
     scan_dirs = resolve_legacy_agents_dirs() + [out_dir]
     for d in scan_dirs:
         if not os.path.isdir(d):
             continue
-        for fn in sorted(os.listdir(d)):
+        files = sorted(os.listdir(d))
+        for fn in files:
             if not fn.lower().endswith(".json"):
                 continue
             fp = os.path.join(d, fn)
             try:
-                raw = json.load(open(fp, encoding="utf-8"))
+                with open(fp, encoding="utf-8") as jf:
+                    raw = json.load(jf)
             except Exception:
                 continue
-            if not isinstance(raw, dict):
+            _merge_raw(raw, fp)
+        for fn in files:
+            low = fn.lower()
+            if not low.endswith(".py") or low in ("desktop_agent_runner.py", "__init__.py"):
                 continue
-            rid = re.sub(r"[^a-z0-9_-]", "", str(raw.get("id") or os.path.splitext(fn)[0]).strip().lower())
-            if not rid:
-                continue
-            base = dict(by_id.get(rid) or {})
-            base.update({
-                "id": rid,
-                "name": str(raw.get("name") or base.get("name") or rid.replace("_", " ").title()),
-                "category": str(raw.get("category") or base.get("category") or "Custom"),
-                "access": str(raw.get("access") or base.get("access") or ("Read-Only" if raw.get("read_only") else "Write + Tools")),
-                "read_only": bool(raw.get("read_only", base.get("read_only", False))),
-                "cross_folder": bool(raw.get("cross_folder", base.get("cross_folder", True))),
-                "starter": str(raw.get("starter") or base.get("starter") or f"Work as {raw.get('name') or rid}: "),
-                "summary": str(raw.get("summary") or base.get("summary") or ""),
-                "instruction": str(raw.get("instruction") or base.get("instruction") or ""),
-                "custom": bool(raw.get("custom", rid not in by_id)),
-                "file": fp,
-            })
-            by_id[rid] = base
-            if rid not in order:
-                order.append(rid)
+            fp = os.path.join(d, fn)
+            raw = _read_py_agent_spec(fp)
+            if raw and (raw.get("custom") or os.path.splitext(low)[0] not in by_id):
+                _merge_raw(raw, fp)
 
     return [by_id[k] for k in order if k in by_id]
 

@@ -1,0 +1,59 @@
+name: Publish FondPeace Extension (.vsix + Marketplaces)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish_marketplaces:
+        type: boolean
+        description: Publish to VS Code Marketplace & Open VSX (requires VSCE_PAT / OVSX_PAT secrets)
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile & test
+        run: |
+          npm ci
+          npm run compile
+          python3 -m py_compile sidecar/*.py
+
+      - name: Read version & build VSIX
+        id: meta
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          npx @vscode/vsce package --no-dependencies -o "fondpeace-agent-${VER}.vsix"
+
+      - name: Publish GitHub Release with .vsix
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.meta.outputs.version) }}
+          name: FondPeace Extension v${{ steps.meta.outputs.version }}
+          files: fondpeace-agent-${{ steps.meta.outputs.version }}.vsix
+          generate_release_notes: true
+
+      - name: Publish to Visual Studio Marketplace
+        if: ${{ (github.event_name == 'push' || inputs.publish_marketplaces) && secrets.VSCE_PAT != '' }}
+        run: npx @vscode/vsce publish --packagePath "fondpeace-agent-${{ steps.meta.outputs.version }}.vsix" -p "${{ secrets.VSCE_PAT }}"
+
+      - name: Publish to Open VSX Registry
+        if: ${{ (github.event_name == 'push' || inputs.publish_marketplaces) && secrets.OVSX_PAT != '' }}
+        run: npx ovsx publish "fondpeace-agent-${{ steps.meta.outputs.version }}.vsix" -p "${{ secrets.OVSX_PAT }}"
