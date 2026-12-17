@@ -327,7 +327,7 @@ export class StudioPanels implements vscode.Disposable {
   <div class="hero">${BRAND_SVG}<div><h1>Keyboard Shortcuts &amp; Command Reference</h1><p>Fast AI-first controls compatible with Cursor / Windsurf / Antigravity muscle memory.</p></div></div>
   <div class="card"><h3>Global Shortcuts</h3><table>
     <tr><th>Shortcut</th><th>Action</th><th>Description</th></tr>
-    <tr><td><kbd>Ctrl+L</kbd></td><td>Focus Chat Panel</td><td>Opens/focuses the FondPeace Agent sidebar</td></tr>
+    <tr><td><kbd>Ctrl+L</kbd></td><td>Focus Chat Panel</td><td>Opens/focuses the FondPeace sidebar</td></tr>
     <tr><td><kbd>Ctrl+I</kbd></td><td>Open Agent Workspace</td><td>Opens the full editor-tab Agent Workspace (Expanded/Compact)</td></tr>
     <tr><td><kbd>Ctrl+K</kbd></td><td>Inline Edit</td><td>Surgical selection/cursor edit previewed in <code>vscode.diff</code></td></tr>
     <tr><td><kbd>Ctrl+Shift+M</kbd></td><td>Model Hub</td><td>Opens Hugging Face GGUF search, RAM fit &amp; local model manager</td></tr>

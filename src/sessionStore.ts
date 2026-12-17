@@ -8,15 +8,21 @@ import { ApprovalCardPayload } from "./vscodeTools";
 export type AgentMode = "agent" | "plan" | "ask";
 export type AgentRole =
   | "manager"
+  | "assistant"
+  | "github_scout"
   | "coder"
   | "cross_folder"
   | "scraper"
   | "architect"
   | "debugger"
   | "refactorer"
+  | "ui_designer"
   | "tester"
   | "reviewer"
   | "security"
+  | "devops_ci"
+  | "sql_db"
+  | "perf_profiler"
   | "researcher"
   | "planner"
   | "docs"
@@ -25,12 +31,15 @@ export type AgentRole =
 
 const VALID_ROLES: ReadonlySet<string> = new Set([
   "manager",
+  "assistant",
+  "github_scout",
   "coder",
   "cross_folder",
   "scraper",
   "architect",
   "debugger",
   "refactorer",
+  "ui_designer",
   "tester",
   "reviewer",
   "security",

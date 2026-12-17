@@ -10,7 +10,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 <meta charset="UTF-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FondPeace Agent</title>
+<title>FondPeace</title>
 <style>
   :root {
     --bg: var(--vscode-sideBar-background, #0F172A);
@@ -715,8 +715,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   .panel-tab {
     flex: 1;
-    padding: 5px 8px;
-    font-size: 12px;
+    padding: 5px 4px;
+    font-size: 11px;
     font-weight: 600;
     border-radius: 6px;
     background: var(--sec-btn);
@@ -724,6 +724,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border: 1px solid transparent;
     cursor: pointer;
     text-align: center;
+    white-space: nowrap;
   }
   .panel-tab.active {
     background: var(--btn);
@@ -1029,6 +1030,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   </div>
   <div class="panel-tabs" role="tablist">
     <button class="panel-tab active" id="nav-tab-chat" data-tab="chat" type="button">Chat</button>
+    <button class="panel-tab" id="nav-tab-scout" data-tab="scout" type="button">Scout</button>
     <button class="panel-tab" id="nav-tab-models" data-tab="models" type="button">Models</button>
     <button class="panel-tab" id="nav-tab-explore" data-tab="explore" type="button">Explore</button>
     <button class="panel-tab" id="nav-tab-improve" data-tab="improve" type="button">Improve</button>
@@ -1131,12 +1133,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           <path fill-rule="evenodd" d="M52.5 27 H66.5 C75 27 80.5 32.5 80.5 41 C80.5 49.5 75 55 66.5 55 H62 V73 H52.5 Z M62 35.5 V46.5 H66 C69.8 46.5 71.8 44.5 71.8 41 C71.8 37.5 69.8 35.5 66 35.5 Z" fill="#BAE6FD"/>
         </svg>
         <div>
-          <strong style="font-size:14px;color:var(--fg);">FondPeace Agent v1.1.0</strong>
-          <div style="font-size:11.5px;color:var(--muted);">14 Specialist Agents · Manager &amp; Multi-Folder · Local &amp; Cloud AI</div>
+          <strong style="font-size:14px;color:var(--fg);">FondPeace v1.2.0</strong>
+          <div style="font-size:11.5px;color:var(--muted);">20 Specialists · Manager &amp; Assistant · GitHub Scout · Multi-Folder</div>
         </div>
       </div>
-      Modes: <code>Agent</code>, <code>Plan</code> (read-only), <code>Ask</code>, <code>Manager</code> coordinator, <code>Cross-Folder</code>, <code>Web Scraper</code> &amp; <code>/team</code>.<br /><br />
-      Paste huge logs cleanly into attachment pills, click any past conversation across all projects in <strong>Hist</strong>, or manage agents in Desktop <strong>Fondpeace Agent</strong>.
+      Modes: <code>Agent</code>, <code>Plan</code> (read-only), <code>Ask</code>, <code>Manager</code>, <code>Assistant</code>, <code>GitHub Scout</code>, <code>Scraper</code> &amp; <code>/team</code>.<br /><br />
+      Paste huge logs into collapsible pills, search sessions across all projects in <strong>Hist</strong>, scan non-duplicate repos in <strong>Scout</strong>, or customize local agents in Desktop <strong>FondPeace</strong>.
     </div>
   </div>
 
@@ -1254,12 +1256,20 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     <div class="hub-scroll">
       <div class="hub-box" id="cross-folder-box">
         <div class="hub-title">
-          <span>Multi-Folder Access &amp; Desktop Agents</span>
+          <span>Local Access, Multi-Folder &amp; Desktop Agents</span>
           <button id="btn-add-ext-folder" class="primary" type="button" style="padding:2px 7px;font-size:10px;">+ Allow Folder</button>
         </div>
-        <div style="font-size:10.5px;color:var(--muted);">Global agents folder: <code id="agents-dir-lbl">~/Desktop/Fondpeace Agent</code></div>
+        <div class="row" style="gap:6px;align-items:center;">
+          <label style="font-size:10.5px;color:var(--muted);white-space:nowrap;">Local Access:</label>
+          <select id="local-access-sel" style="flex:1;font-size:11px;padding:3px 6px;">
+            <option value="local-read-auto">Local Read Auto (Seamless discovery; deletes/risky ask)</option>
+            <option value="workspace">Workspace Only (Prompt per external folder)</option>
+            <option value="trusted-all">Trusted Local (Full non-secret read + approved writes)</option>
+          </select>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);">Global agents folder: <code id="agents-dir-lbl">~/Desktop/FondPeace</code></div>
         <div class="row" style="gap:5px;flex-wrap:wrap;">
-          <button id="btn-open-agents-dir" type="button" style="font-size:10.5px;padding:2px 7px;">Open Agents Folder</button>
+          <button id="btn-open-agents-dir" type="button" style="font-size:10.5px;padding:2px 7px;">Open FondPeace Folder</button>
           <button id="btn-sync-agents" type="button" style="font-size:10.5px;padding:2px 7px;">Reload Agents JSON</button>
         </div>
         <div id="ext-folders-list" style="display:flex;flex-direction:column;gap:4px;"></div>
@@ -1432,6 +1442,32 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       </div>
     </div>
   </div>
+  <div id="tab-scout" class="tab-pane">
+    <div class="hub-scroll">
+      <div class="hub-box">
+        <div class="hub-title">
+          <span>GitHub &amp; AGENTS.md Autonomous Scout</span>
+          <span id="scout-seen-badge" class="pill-info">0 seen</span>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);">Scans public GitHub repos for <code>AGENTS.md</code>, <code>SKILL.md</code>, <code>mcp.json</code> &amp; <code>.env.example</code> schemas — deduplicated automatically with workspace fit analysis.</div>
+        <div class="row">
+          <input id="scout-query-input" type="text" style="flex:1;" placeholder="Search query (or owner/repo slug / GitHub URL)..." />
+          <button id="btn-scout-scan" class="primary" type="button" style="padding:4px 9px;font-size:11px;">Scan Now</button>
+        </div>
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <label class="row" style="font-size:11px;gap:5px;cursor:pointer;">
+            <input id="scout-watch-chk" type="checkbox" />
+            <span>Auto-watch GitHub in background (every 30m)</span>
+          </label>
+          <button id="btn-scout-refresh" type="button" style="font-size:10.5px;padding:2px 7px;">Refresh</button>
+        </div>
+        <div id="scout-status-line" style="font-size:10.5px;color:var(--muted);">Ready to scan. Zero duplicates stored.</div>
+      </div>
+      <div id="scout-discoveries-list" style="display:flex;flex-direction:column;gap:7px;">
+        <div style="color:var(--muted);padding:4px;font-size:11px;">Click <strong>Scan Now</strong> or switch to <strong>GitHub &amp; Repo Scout</strong> role to discover repos and integration ideas.</div>
+      </div>
+    </div>
+  </div>
   </div>
   ${isWorkspace ? `<div class="ws-inspector" id="ws-inspector">
     <div class="ws-sec">
@@ -1530,6 +1566,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     indexStatus: null,
     hooksConfig: null,
     customCommands: [],
+    localAccessMode: "local-read-auto",
+    scoutLoaded: false,
+    scoutState: null,
     activeChangeset: null,
     memories: [],
     worktrees: [],
@@ -1538,20 +1577,26 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   };
 
   const ROLE_DESCS = {
-    manager: "Orchestrator Lead: Coordinates Phases & Cross-Folder Agents",
-    coder: "Edits + Diff + Tests",
-    cross_folder: "Multi-Folder Explorer & External Project Reader",
+    manager: "Orchestrator Lead: Coordinates Specialists & Cross-Folder Work",
+    assistant: "Manager's Assistant: Executive Briefings, Logs & Task Tracking",
+    github_scout: "Non-Duplicate GitHub, AGENTS.md & Config Schema Scout",
+    coder: "Full-Stack Implementation + Diff + Tests",
+    cross_folder: "Multi-Folder Explorer & Local Bridge",
     scraper: "Structured Web Scraper (Tables, Links, Crawl, CDP)",
     architect: "Read-Only System Design & Tradeoffs",
     debugger: "Diagnostics + Root-Cause Fix",
     refactorer: "Clean Behavior-Preserving Refactor",
+    ui_designer: "UI / Frontend Craft & Browser QA",
     tester: "Write & Run Tests",
     reviewer: "Read-Only Bug/Security Review",
     security: "Read-Only Threat & Secret Audit",
+    devops_ci: "DevOps, CI/CD & Packaging Engineer",
+    sql_db: "Database Schema, Migrations & SQL Queries",
+    perf_profiler: "Latency, Bundle & Memory Optimizer",
     researcher: "Read-Only Codebase Explorer",
     planner: "Read-Only Architecture Plan",
     docs: "Docs, Guides & Markdown Reporter",
-    improver: "Inspect Logs & Refine .fondpeace/rules.md",
+    improver: "Inspect Logs, Scout & Refine .fondpeace/rules.md",
   };
 
   const statusDot = document.getElementById("status-dot");
@@ -1593,14 +1638,22 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const btnSend = document.getElementById("btn-send");
   const btnStop = document.getElementById("btn-stop");
   const navTabChat = document.getElementById("nav-tab-chat");
+  const navTabScout = document.getElementById("nav-tab-scout");
   const navTabModels = document.getElementById("nav-tab-models");
   const navTabExplore = document.getElementById("nav-tab-explore");
   const navTabImprove = document.getElementById("nav-tab-improve");
   const chatControls = document.getElementById("chat-controls");
   const tabChat = document.getElementById("tab-chat");
+  const tabScout = document.getElementById("tab-scout");
   const tabModels = document.getElementById("tab-models");
   const tabExplore = document.getElementById("tab-explore");
   const tabImprove = document.getElementById("tab-improve");
+  const scoutQueryInput = document.getElementById("scout-query-input");
+  const scoutWatchChk = document.getElementById("scout-watch-chk");
+  const scoutSeenBadge = document.getElementById("scout-seen-badge");
+  const scoutStatusLine = document.getElementById("scout-status-line");
+  const scoutDiscoveriesList = document.getElementById("scout-discoveries-list");
+  const localAccessSel = document.getElementById("local-access-sel");
   const improveNoticeEl = document.getElementById("improve-notice");
   const improveApprovalSlot = document.getElementById("improve-approval-slot");
   const improveDeltaBanner = document.getElementById("improve-delta-banner");
@@ -3475,6 +3528,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         state.allowedFolders = msg.allowedFolders;
         if (typeof renderAllowedFoldersBox === "function") renderAllowedFoldersBox();
       }
+      if (typeof msg.localAccessMode === "string" && msg.localAccessMode) {
+        state.localAccessMode = msg.localAccessMode;
+        if (localAccessSel) localAccessSel.value = msg.localAccessMode;
+      }
       if ("currentWorkspace" in msg) state.currentWorkspace = msg.currentWorkspace || null;
       state.keyStatus = msg.keyStatus || [];
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
@@ -3679,6 +3736,13 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       renderHubResults(msg.data);
     } else if (msg.type === "hubDetailResult") {
       renderHubDetail(msg.repo, msg.data);
+    } else if (msg.type === "scoutStatusResult" || msg.type === "scoutScanResult") {
+      renderScoutPanel(msg.data);
+    } else if (msg.type === "localAccessUpdated") {
+      if (msg.mode) {
+        state.localAccessMode = String(msg.mode);
+        if (localAccessSel) localAccessSel.value = state.localAccessMode;
+      }
     } else if (msg.type === "hubFilesResult") {
       renderHubRepoFiles(msg.repo, msg.data);
     } else if (msg.type === "hubActionNotice") {
@@ -3810,6 +3874,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       } else if (ev.type === "providers_updated" && Array.isArray(data.providers)) {
         state.providers = data.providers;
         refreshModelDropdown();
+      } else if (ev.type === "scout_update") {
+        renderScoutPanel({ ok: true, discoveries: data.discoveries || [], config: data.config || {} });
       }
     } else if (msg.type === "resetChatUi") {
       clearChatUi();
@@ -3831,17 +3897,22 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   });
 
   function switchPanelTab(tabName) {
-    state.activeTab = (tabName === "models" || tabName === "explore" || tabName === "improve") ? tabName : "chat";
+    state.activeTab = (tabName === "scout" || tabName === "models" || tabName === "explore" || tabName === "improve") ? tabName : "chat";
     if (navTabChat) navTabChat.classList.toggle("active", state.activeTab === "chat");
+    if (navTabScout) navTabScout.classList.toggle("active", state.activeTab === "scout");
     if (navTabModels) navTabModels.classList.toggle("active", state.activeTab === "models");
     if (navTabExplore) navTabExplore.classList.toggle("active", state.activeTab === "explore");
     if (navTabImprove) navTabImprove.classList.toggle("active", state.activeTab === "improve");
     if (tabChat) tabChat.classList.toggle("active", state.activeTab === "chat");
+    if (tabScout) tabScout.classList.toggle("active", state.activeTab === "scout");
     if (tabModels) tabModels.classList.toggle("active", state.activeTab === "models");
     if (tabExplore) tabExplore.classList.toggle("active", state.activeTab === "explore");
     if (tabImprove) tabImprove.classList.toggle("active", state.activeTab === "improve");
     if (chatControls) chatControls.style.display = state.activeTab === "chat" ? "flex" : "none";
-    if (state.activeTab === "models" && !state.hubLoaded) {
+    if (state.activeTab === "scout" && !state.scoutLoaded) {
+      state.scoutLoaded = true;
+      vscode.postMessage({ type: "scoutStatus" });
+    } else if (state.activeTab === "models" && !state.hubLoaded) {
       state.hubLoaded = true;
       vscode.postMessage({ type: "hubStatus" });
       runHubSearch();
@@ -4399,6 +4470,69 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     drawDetailFiles();
   }
 
+  function renderScoutPanel(data) {
+    if (!data) return;
+    if (scoutWatchChk && data.config && typeof data.config.watch_enabled === "boolean") {
+      scoutWatchChk.checked = data.config.watch_enabled;
+    }
+    if (scoutSeenBadge && typeof data.seen_count === "number") {
+      scoutSeenBadge.textContent = data.seen_count + " seen";
+    }
+    if (scoutStatusLine) {
+      if (typeof data.new_count === "number") {
+        scoutStatusLine.textContent = "Scan finished: " + data.new_count + " new, " + (data.skipped_count || 0) + " duplicates skipped.";
+      } else if (Array.isArray(data.errors) && data.errors.length) {
+        scoutStatusLine.textContent = "Scout error: " + data.errors[0];
+      }
+    }
+    if (!scoutDiscoveriesList) return;
+    const list = Array.isArray(data.discoveries) ? data.discoveries.filter((d) => d.status !== "dismissed") : [];
+    if (!list.length) {
+      scoutDiscoveriesList.innerHTML = '<div style="color:var(--muted);padding:4px;font-size:11px;">No discoveries yet. Enter a GitHub query or owner/repo and click Scan Now.</div>';
+      return;
+    }
+    scoutDiscoveriesList.innerHTML = "";
+    for (const d of list) {
+      const card = document.createElement("div");
+      card.className = "hub-item";
+      const kFiles = (d.key_files || []).map((k) => '<span class="pill-info">' + escHtml(k) + "</span>").join("");
+      const envS = (d.env_vars && d.env_vars.length) ? ('<div style="font-size:10px;color:var(--muted);">Env keys: <code>' + escHtml(d.env_vars.slice(0, 6).join(", ")) + "</code></div>") : "";
+      const usesHtml = (d.where_to_use || []).map((u) => '<li style="margin:2px 0;">' + escHtml(u) + "</li>").join("");
+      card.innerHTML =
+        '<div class="hub-head"><strong style="font-size:12px;">' + escHtml(d.repo) + '</strong><span class="pill-ok">★ ' + escHtml(String(d.stars || 0)) + "</span></div>" +
+        '<div style="font-size:11px;color:var(--muted);">' + escHtml((d.description || "").slice(0, 160)) + "</div>" +
+        '<div class="hub-badges">' + kFiles + "</div>" +
+        envS +
+        (usesHtml ? ('<ul style="margin:3px 0 3px 16px;padding:0;font-size:10.5px;">' + usesHtml + "</ul>") : "");
+      const acts = document.createElement("div");
+      acts.className = "hub-actions";
+      const useBtn = document.createElement("button");
+      useBtn.className = "primary";
+      useBtn.textContent = "Analyze Fit in Chat";
+      useBtn.addEventListener("click", () => {
+        switchPanelTab("chat");
+        applyRoleUi("github_scout");
+        if (promptInput) {
+          promptInput.value = "Evaluate how we can use " + d.repo + " (" + (d.url || "") + ") in this workspace. Key files found: " + (d.key_files || []).join(", ");
+          promptInput.focus();
+        }
+      });
+      const openBtn = document.createElement("button");
+      openBtn.textContent = "GitHub ↗";
+      openBtn.addEventListener("click", () => {
+        if (d.url) vscode.postMessage({ type: "openExternalUrl", url: d.url });
+      });
+      const disBtn = document.createElement("button");
+      disBtn.textContent = "Dismiss";
+      disBtn.addEventListener("click", () => vscode.postMessage({ type: "scoutDismiss", id: d.id, status: "dismissed" }));
+      acts.appendChild(useBtn);
+      acts.appendChild(openBtn);
+      acts.appendChild(disBtn);
+      card.appendChild(acts);
+      scoutDiscoveriesList.appendChild(card);
+    }
+  }
+
   function renderAllowedFoldersBox() {
     const list = document.getElementById("ext-folders-list");
     if (!list) return;
@@ -4473,9 +4607,31 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
 
   if (navTabChat) navTabChat.addEventListener("click", () => switchPanelTab("chat"));
+  if (navTabScout) navTabScout.addEventListener("click", () => switchPanelTab("scout"));
   if (navTabModels) navTabModels.addEventListener("click", () => switchPanelTab("models"));
   if (navTabExplore) navTabExplore.addEventListener("click", () => switchPanelTab("explore"));
   if (navTabImprove) navTabImprove.addEventListener("click", () => switchPanelTab("improve"));
+  const btnScoutScan = document.getElementById("btn-scout-scan");
+  if (btnScoutScan) {
+    btnScoutScan.addEventListener("click", () => {
+      const v = scoutQueryInput ? scoutQueryInput.value.trim() : "";
+      if (scoutStatusLine) scoutStatusLine.textContent = "Scanning GitHub repositories (deduplicated)...";
+      const isSlug = /^[A-Za-z0-9._-]+\\/[A-Za-z0-9._-]+$/.test(v) || v.includes("github.com/");
+      vscode.postMessage({ type: "scoutScan", query: isSlug ? "" : v, repo: isSlug ? v : "", limit: 5 });
+    });
+  }
+  const btnScoutRefresh = document.getElementById("btn-scout-refresh");
+  if (btnScoutRefresh) btnScoutRefresh.addEventListener("click", () => vscode.postMessage({ type: "scoutStatus" }));
+  if (scoutWatchChk) {
+    scoutWatchChk.addEventListener("change", () => {
+      vscode.postMessage({ type: "scoutConfig", watch_enabled: Boolean(scoutWatchChk.checked) });
+    });
+  }
+  if (localAccessSel) {
+    localAccessSel.addEventListener("change", () => {
+      vscode.postMessage({ type: "setLocalAccessMode", mode: localAccessSel.value });
+    });
+  }
   const btnImproveRefresh = document.getElementById("btn-improve-refresh");
   if (btnImproveRefresh) btnImproveRefresh.addEventListener("click", () => vscode.postMessage({ type: "improveLoad" }));
   const btnImproveAsk = document.getElementById("btn-improve-ask");

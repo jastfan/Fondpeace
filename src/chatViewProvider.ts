@@ -37,7 +37,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private cachedCostUsd = 0;
   private cachedRulesFiles: string[] = [];
   private cachedRoles: Array<{ id: string; name: string; category?: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }> = [];
-  private cachedAgentsDir = path.join(os.homedir(), "Desktop", "Fondpeace Agent");
+  private cachedAgentsDir = path.join(os.homedir(), "Desktop", "FondPeace");
   private cachedAllowedFolders: string[] = [];
   private selDebounce?: NodeJS.Timeout;
   private readonly favStorageKey = "fondpeace.favoriteModels.v1";
@@ -290,13 +290,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  async openModelHub(): Promise<void> {
+  async openTab(tab: "chat" | "scout" | "models" | "explore" | "improve"): Promise<void> {
     if (this.workspacePanel) {
       this.workspacePanel.reveal(vscode.ViewColumn.One);
     } else {
       await this.openPanel();
     }
-    this.post({ type: "switchTab", tab: "models" });
+    this.post({ type: "switchTab", tab });
+  }
+
+  async openModelHub(): Promise<void> {
+    await this.openTab("models");
   }
 
   async selectModeAndRoleQuickPick(): Promise<void> {
@@ -333,7 +337,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       { label: "Mode: Ask (Q&A)", description: "Direct streaming Q&A + Smart Apply Diff on code blocks", kindType: "mode", value: "ask" },
       ...rolePicks,
     ];
-    const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Select FondPeace Agent Mode or Specialist Role" });
+    const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Select FondPeace Mode or Specialist Role" });
     if (!picked) return;
     if (picked.kindType === "mode") {
       this.selectedMode = picked.value as AgentMode;
@@ -793,6 +797,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         roles: health.roles || [],
         agentsDir: this.cachedAgentsDir,
         allowedFolders: this.cachedAllowedFolders,
+        localAccessMode: String(hRec.local_access_mode || vscode.workspace.getConfiguration("fondpeace").get<string>("localAccessMode", "local-read-auto")),
+        scoutNewCount: Number(hRec.scout_new_count || 0),
         currentWorkspace: wsPath ? { path: wsPath, name: path.basename(wsPath) } : null,
         keyStatus,
         endpoints,
@@ -1181,6 +1187,76 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
     if (t === "openAgentsFolder") {
       await vscode.commands.executeCommand("fondpeace.openAgentsFolder");
+      return;
+    }
+
+    if (t === "openQuickMenu") {
+      await vscode.commands.executeCommand("fondpeace.openQuickMenu");
+      return;
+    }
+
+    if (t === "setLocalAccessMode") {
+      const mode = String(msg.mode || "local-read-auto").trim();
+      await vscode.workspace.getConfiguration("fondpeace").update("localAccessMode", mode, vscode.ConfigurationTarget.Global);
+      try {
+        const res = await this.sidecar.request<{ ok?: boolean; mode?: string }>("POST", "/api/local_access", { mode }, 6000);
+        this.post({ type: "localAccessUpdated", mode: res.mode || mode });
+      } catch {
+        this.post({ type: "localAccessUpdated", mode });
+      }
+      return;
+    }
+
+    if (t === "scoutStatus") {
+      try {
+        const data = await this.sidecar.request("GET", "/api/scout/status", undefined, 10000);
+        this.post({ type: "scoutStatusResult", data });
+      } catch (err) {
+        this.post({ type: "scoutStatusResult", data: { ok: false, error: err instanceof Error ? err.message : String(err), discoveries: [] } });
+      }
+      return;
+    }
+
+    if (t === "scoutScan") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/scout/scan", {
+          query: String(msg.query || ""),
+          repo: String(msg.repo || ""),
+          limit: Number(msg.limit || 5),
+          force: Boolean(msg.force),
+        }, 45000);
+        this.post({ type: "scoutScanResult", data });
+      } catch (err) {
+        this.post({ type: "scoutScanResult", data: { ok: false, errors: [err instanceof Error ? err.message : String(err)] } });
+      }
+      return;
+    }
+
+    if (t === "scoutConfig") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/scout/config", {
+          watch_enabled: msg.watch_enabled,
+          watch_interval_min: msg.watch_interval_min,
+          queries: msg.queries,
+          watch_repos: msg.watch_repos,
+        }, 10000);
+        this.post({ type: "scoutStatusResult", data });
+      } catch {
+        // Ignore offline errors
+      }
+      return;
+    }
+
+    if (t === "scoutDismiss") {
+      try {
+        const data = await this.sidecar.request("POST", "/api/scout/status", {
+          id: String(msg.id || ""),
+          status: String(msg.status || "reviewed"),
+        }, 8000);
+        this.post({ type: "scoutStatusResult", data });
+      } catch {
+        // Ignore offline errors
+      }
       return;
     }
 

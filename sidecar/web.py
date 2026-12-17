@@ -11,6 +11,7 @@ import gemini as g
 import providers
 import agent
 import composer_shadow
+import github_scout
 import improver
 import index_v2
 import model_hub
@@ -179,6 +180,7 @@ class WebRuntime:
             "active_context": None,
             "last_session": None,
             "untrusted": False,
+            "local_access_mode": agent.load_local_access_mode(),
             "features": dict(DEFAULT_FEATURES),
             "session_cost_usd": 0.0,
         }
@@ -195,6 +197,29 @@ class WebRuntime:
             g.STATE["models"] = list(g.PREFERRED_MODELS)
         providers.refresh_providers(check_local=True)
         threading.Thread(target=self._bg_init, daemon=True).start()
+        threading.Thread(target=self._scout_watch_loop, daemon=True).start()
+
+    def _scout_watch_loop(self):
+        while True:
+            time.sleep(60)
+            try:
+                st = github_scout.load_state()
+                cfg = st.get("config") or {}
+                if not cfg.get("watch_enabled"):
+                    continue
+                interval_sec = max(300, int(cfg.get("watch_interval_min") or 30) * 60)
+                if time.time() - float(st.get("last_watch_ts") or 0.0) < interval_sec:
+                    continue
+                res = github_scout.scan_github(limit=4, workspace_root=self.root, force=False)
+                if res.get("new_count", 0) > 0:
+                    self.broadcast("scout_update", {
+                        "new_count": res["new_count"],
+                        "discoveries": res.get("discoveries") or [],
+                        "config": res.get("config") or cfg,
+                    })
+                    self.broadcast("info", {"message": f"🔭 GitHub Scout found {res['new_count']} new repo insight(s)!"})
+            except Exception:
+                pass
 
     def _bg_init(self):
         try:
@@ -450,6 +475,8 @@ class WebRuntime:
             "roles": agent.list_agent_roles(),
             "agents_dir": agent.agents_registry.DESKTOP_AGENTS_DIR,
             "allowed_folders": agent.load_allowed_folders(),
+            "local_access_mode": agent.load_local_access_mode(),
+            "scout_new_count": sum(1 for d in (github_scout.load_state().get("discoveries") or []) if d.get("status") == "new"),
             "usage": g.usage_summary(),
             "token_usage": dict(self.token_usage),
             "settings": st_copy,
@@ -670,7 +697,23 @@ def make_handler(rt):
                 return
 
             if path == "/api/folders":
-                self._send_json(200, {"ok": True, "folders": agent.load_allowed_folders(), "current": rt.root})
+                self._send_json(200, {
+                    "ok": True,
+                    "folders": agent.load_allowed_folders(),
+                    "current": rt.root,
+                    "local_access_mode": agent.load_local_access_mode(),
+                })
+                return
+
+            if path == "/api/scout/status":
+                st_sc = github_scout.load_state()
+                self._send_json(200, {
+                    "ok": True,
+                    "config": st_sc.get("config"),
+                    "discoveries": st_sc.get("discoveries") or [],
+                    "seen_count": len(st_sc.get("seen_repos") or {}),
+                    "last_watch_ts": st_sc.get("last_watch_ts") or 0,
+                })
                 return
 
             if path == "/api/search":
@@ -1010,6 +1053,8 @@ def make_handler(rt):
                         rt.state["pin_model"] = None if pm in ("", "auto", "fast", "smart") else pm
                     if "untrusted" in body:
                         rt.state["untrusted"] = bool(body["untrusted"])
+                    if "local_access_mode" in body:
+                        rt.state["local_access_mode"] = agent.save_local_access_mode(body["local_access_mode"])
                     if isinstance(body.get("features"), dict):
                         merged_f = dict(rt.state.get("features") or DEFAULT_FEATURES)
                         for fk, fv in body["features"].items():
@@ -1224,6 +1269,46 @@ def make_handler(rt):
             if path == "/api/agents/sync":
                 roles = agent.list_agent_roles() if body.get("read_only") else (agent.get_agent_roles(sync=True) and agent.list_agent_roles())
                 self._send_json(200, {"ok": True, "agents_dir": agent.agents_registry.DESKTOP_AGENTS_DIR, "roles": roles})
+                return
+
+            if path == "/api/local_access":
+                saved_mode = agent.save_local_access_mode(body.get("mode") or "local-read-auto")
+                with rt.lock:
+                    rt.state["local_access_mode"] = saved_mode
+                self._send_json(200, {"ok": True, "mode": saved_mode})
+                return
+
+            if path == "/api/scout/scan":
+                q = str(body.get("query") or "").strip()
+                rp = str(body.get("repo") or "").strip()
+                lim = int(body.get("limit") or 5)
+                force = bool(body.get("force"))
+                res_sc = github_scout.scan_github(query=q, repo=rp, limit=lim, workspace_root=rt.root, force=force)
+                rt.broadcast("scout_update", {
+                    "new_count": res_sc.get("new_count", 0),
+                    "discoveries": res_sc.get("discoveries") or [],
+                    "config": res_sc.get("config") or {},
+                })
+                self._send_json(200, res_sc)
+                return
+
+            if path == "/api/scout/config":
+                st_sc = github_scout.update_config(
+                    watch_enabled=body.get("watch_enabled"),
+                    watch_interval_min=body.get("watch_interval_min"),
+                    queries=body.get("queries"),
+                    watch_repos=body.get("watch_repos"),
+                )
+                rt.broadcast("scout_update", {"discoveries": st_sc.get("discoveries") or [], "config": st_sc.get("config") or {}})
+                self._send_json(200, {"ok": True, **st_sc})
+                return
+
+            if path == "/api/scout/status":
+                disc_id = str(body.get("id") or body.get("repo") or "").strip()
+                status_val = str(body.get("status") or "reviewed").strip()
+                res_st = github_scout.set_discovery_status(disc_id, status=status_val)
+                rt.broadcast("scout_update", {"discoveries": res_st.get("discoveries") or []})
+                self._send_json(200, res_st)
                 return
 
             if path == "/api/checkpoints/restore":

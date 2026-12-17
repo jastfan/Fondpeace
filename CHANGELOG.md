@@ -1,4 +1,12 @@
-# Changelog — FondPeace Agent
+# Changelog — FondPeace
+
+## 1.2.0 — Pure FondPeace Brand, Manager's Assistant, GitHub Scout, 20 Specialists & Local Read Auto
+
+- **Pure Single Brand (`FondPeace`):** Unified extension display name, Activity Bar hub, Status Bar Quick Menu, panel headers, and Desktop roster folder (`~/Desktop/FondPeace`) under **`FondPeace`** (like `Cline` / `Continue`).
+- **20-Agent Roster + Manager's Assistant (`assistant`) + 6 New Specialists:** Added `Manager's Assistant` (Chief of Staff executive briefings & log/diff/Scout synthesis), `GitHub & Repo Scout`, `UI / Frontend Designer`, `DevOps & CI Engineer`, `Database & SQL Specialist`, and `Performance Optimizer`, plus local `README.md` & `RULES_GUIDE.md` in `~/Desktop/FondPeace`.
+- **Non-Duplicate GitHub & `AGENTS.md` Autonomous Scout (`Scout` Tab + `github_scout` Tool):** Scans public GitHub repositories for `AGENTS.md`, `SKILL.md`, `mcp.json`, CI workflows, and `.env.example` schemas with persistent repo/fingerprint deduplication, secret masking, stack-fit recommendations, and optional background watch loop.
+- **Enhanced Local Access (`local-read-auto`):** Allows seamless non-secret read/find/search discovery (`find_files`, `sys_info`, `list`, `read`, `search`) across local user folders while strictly blocking OS/credential dirs and forcing explicit approval on hard deletes and destructive commands.
+- **Upgraded Self-Improver & IDE Quick Access:** `improver.py` synthesizes `.agent_logs` + `github_scout` ecosystem lessons, paired with Quick Hub (`fondpeace.openQuickMenu`) across header menus, Left Activity Bar, Right Panel, and Status Bar.
 
 ## 1.1.0 — Model Hub Overhaul, 14 Agents (Manager/Cross-Folder/Scraper), Global History & Rich Markdown
 

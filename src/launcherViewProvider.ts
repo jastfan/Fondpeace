@@ -28,8 +28,22 @@ const ROSTER: AgentRosterCard[] = [
     id: "manager",
     name: "Manager (Coordinator)",
     access: "Orchestrate + Multi-Folder",
-    desc: "Sees everything first: plans phases, delegates specialists, manages external folder access & verifies output.",
-    starter: "Analyze what needs to be done, coordinate the right specialists, and deliver ",
+    desc: "Plans strategy, delegates to Assistant & specialists, coordinates cross-folder work & verifies results.",
+    starter: "Coordinate the right specialists across needed folders, review constraints, and deliver ",
+  },
+  {
+    id: "assistant",
+    name: "Manager's Assistant",
+    access: "Briefings + Cross-Folder",
+    desc: "Executive Chief-of-Staff: tracks blockers, logs, diffs & Scout findings and drafts execution briefs.",
+    starter: "Prepare an executive briefing across my workspace, recent logs, pending diffs, and GitHub Scout insights.",
+  },
+  {
+    id: "github_scout",
+    name: "GitHub & Repo Scout",
+    access: "Scout + Analyze + Dedupe",
+    desc: "Non-duplicate scanner for GitHub repos, AGENTS.md, config/.env.example schemas & integration fit.",
+    starter: "Scan GitHub repositories for AGENTS.md, config/.env.example schemas, and workflows relevant to ",
   },
   {
     id: "coder",
@@ -280,7 +294,7 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
   <div class="hero">
     ${MINI_LOGO_SVG}
     <div style="min-width:0;flex:1;">
-      <div class="hero-title">FondPeace Agent <span id="fp-status-pill" class="pill ${statusClass}">${esc(statusLabel)}</span></div>
+      <div class="hero-title">FondPeace <span id="fp-status-pill" class="pill ${statusClass}">${esc(statusLabel)}</span></div>
       <div id="fp-hero-sub" class="hero-sub">${esc(st.provider)} · ${esc(st.model)} · ${esc(st.trusted ? "Trusted" : "Restricted")}</div>
     </div>
   </div>
@@ -288,8 +302,16 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
   <div id="fp-quick-title" class="sec-title"><span>Quick Launch</span><span id="fp-quick-count">${rosterList.length} Agents · Global History</span></div>
   <div class="actions-grid">
     <button class="act-btn primary" data-act="openChat">
-      <span>Open AI Chat Panel</span>
+      <span>Open FondPeace AI Chat</span>
       <small>Right Sidebar · Shortcut: Ctrl+L</small>
+    </button>
+    <button class="act-btn" data-act="openManagerBrief">
+      <span>Assistant Brief</span>
+      <small>Executive Status</small>
+    </button>
+    <button class="act-btn" data-act="openGitHubScout">
+      <span>GitHub Scout</span>
+      <small>Repos &amp; AGENTS.md</small>
     </button>
     <button class="act-btn" data-act="openAgentWorkspace">
       <span>Workspace Tab</span>
@@ -308,12 +330,12 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
       <small>Flags &amp; Themes</small>
     </button>
     <button class="act-btn" data-act="openAgentsFolder" style="grid-column: span 2;">
-      <span>Open Desktop "Fondpeace Agent" Folder</span>
-      <small id="fp-agents-dir-lbl">${esc(st.agentsDir || "~/Desktop/Fondpeace Agent")} (Editable Local Agents)</small>
+      <span>Open Desktop "FondPeace" Agents Folder</span>
+      <small id="fp-agents-dir-lbl">${esc(st.agentsDir || "~/Desktop/FondPeace")} (Editable Agents JSON + Rules Guide)</small>
     </button>
     <button class="act-btn" data-act="openExtensionListing" style="grid-column: span 2;">
       <span>Manage / Enable in Extensions</span>
-      <small>Opens Built-in fondpeace (@builtin fondpeace)</small>
+      <small>Opens Built-in FondPeace (@builtin fondpeace)</small>
     </button>
   </div>
 

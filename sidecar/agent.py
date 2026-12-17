@@ -5,11 +5,12 @@ Usage:
     python agent.py workspace --web              # localhost Web API + Browser UI
     python agent.py workspace --auto -q "task"   # one-shot automated run
 """
-import ast, atexit, base64, collections, concurrent.futures, difflib, json, mimetypes, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import ast, atexit, base64, collections, concurrent.futures, difflib, fnmatch, json, mimetypes, os, platform, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
 import agents_registry
 import browser_agent
 import composer_shadow
 import gemini as g
+import github_scout
 import improver
 import index_v2
 import next_edit
@@ -38,9 +39,9 @@ def is_protected_source_path(full_path):
     return improver.is_protected_source_path(full_path, SELF_DIR, EXTENSION_ROOT)
 
 READ_ONLY_ACTIONS = {
-    "plan", "list", "search", "outline", "read", "diagnostics", "symbols",
+    "plan", "list", "find_files", "search", "outline", "read", "diagnostics", "symbols", "sys_info",
     "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs",
-    "web_search", "fetch_url", "scrape", "codebase_search", "task_steps", "ask_user", "delegate",
+    "web_search", "fetch_url", "scrape", "github_scout", "codebase_search", "task_steps", "ask_user", "delegate",
 }
 GIT_READ_ONLY_SUBCMDS = {"status", "diff", "log", "show", "branch"}
 
@@ -91,7 +92,8 @@ def get_agent_roles(sync=False):
 
 
 def list_agent_roles():
-    roles = get_agent_roles()
+    get_agent_roles(sync=False)
+    specs = agents_registry.list_all_specs(sync=False)
     return [
         {
             "id": r["id"],
@@ -104,7 +106,7 @@ def list_agent_roles():
             "summary": r.get("summary", ""),
             "file": r.get("file", ""),
         }
-        for r in roles.values()
+        for r in specs
     ]
 BLOCKED_RISKY_PATTERNS = (
     r"\brm\s+-[^\n]*r[^\n]*f|\brm\s+-[^\n]*f[^\n]*r",
@@ -123,7 +125,8 @@ BLOCKED_RISKY_PATTERNS = (
     r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;",
 )
 RISKY_PATTERNS = BLOCKED_RISKY_PATTERNS + (
-    r"\bgit\s+(?:reset\s+--hard|clean\s+-[fd]|push\s+--force|push\s+-f)\b",
+    r"\bgit\s+(?:reset\s+--hard|clean\s+-[fd]|push\s+--force|push\s+-f|branch\s+-D)\b",
+    r"(?:^|[;&|]\s*)(?:rm|del|erase|rmdir|rd|Remove-Item|Move-Item|taskkill|Stop-Process|reg\s+delete|chmod|chown)\b",
 )
 
 BG_LOCK = threading.Lock()
@@ -184,10 +187,12 @@ Reply with ONE JSON object per turn. You may return:
 
 Available actions:
 - {{"action":"plan","goal":"...","steps":["1...","2..."],"files":["..."]}}
-- {{"action":"list","dir":".","folder":""}}  (optional 'folder' accesses approved external directories)
+- {{"action":"list","dir":".","folder":""}}  (optional 'folder' accesses local directories)
+- {{"action":"find_files","pattern":"*.py","folder":"","max_results":150}}  (fast file discovery across local workspace or folders)
 - {{"action":"search","text":"...","regex":false,"path":".","folder":""}}
 - {{"action":"outline","path":"...","folder":""}}
 - {{"action":"symbols","query":"..."}}
+- {{"action":"sys_info"}}  (OS, Python/Node runtimes, RAM, Desktop FondPeace folder & allowed folders)
 - {{"action":"diagnostics","path":""}}  (workspace or single-file compiler/LSP errors & warnings)
 - {{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES},"folder":""}}
 - {{"action":"edit","path":"...","edits":[{{"find":"exact text","replace":"new text"}}]}}  (also supports line-based {{"line":1,"insert":"..."}} or {{"start_line":1,"end_line":2,"replace":"..."}})
@@ -204,6 +209,7 @@ Available actions:
 - {{"action":"web_search","query":"...","domain":""}}  (live web docs/issues search)
 - {{"action":"fetch_url","url":"https://..."}}  (read public webpage/docs cleanly)
 - {{"action":"scrape","url":"https://...","max_pages":1,"link_filter":"","same_domain":true}}  (structured web scraper: extracts tables, links, headings, JSON-LD, meta, text)
+- {{"action":"github_scout","op":"scan_query|scan_repo|list_discoveries|mark_reviewed","query":"","repo":""}}  (non-duplicate GitHub repo, AGENTS.md, config/.env.example schema scout)
 - {{"action":"browser","op":"goto|click|fill|text|eval|console|screenshot|close","url":"...","selector":"...","value":"...","path":"shot.png"}}
 - {{"action":"spawn_agents","agents":[{{"role":"architect|researcher|cross_folder|scraper|reviewer|security|tester","goal":"...","folder":""}}]}}  (parallel multi-agent team fan-out)
 - {{"action":"task_steps","steps":[{{"title":"...","status":"pending|in_progress|done|failed"}}]}}  (update live progress checklist)
@@ -221,7 +227,7 @@ Rules:
 - NEVER invent, mock, or fabricate dummy data, placeholder files, fake test outputs, or unverified paths — report ONLY observed facts from real tool runs.
 - Format final responses cleanly with Rich Markdown: clear ## headings, concise bullet points, **bold key points**, Markdown tables when comparing items, callouts (> [!IMPORTANT], > [!TIP], > [!WARNING]), and backticked file citations like `src/app.py:42`.
 - Batch read-only calls ("outline", "read", "search", "git") via "actions" to explore fast with fewer turns.
-- When needing files outside the active workspace folder, pass `"folder":"C:/path/..."` (or delegate to `cross_folder` / `manager`); approval prompts automatically if not already authorized.
+- Local access: under 'local-read-auto' (default), read/find/list/search can seamlessly inspect non-secret folders on disk via `"folder":"C:/path/..."` or explicit paths. Hard deletes and risky commands ALWAYS require manual approval.
 - Read before editing. "read" shows "  12 | code" line numbers for reference ONLY — NEVER put "12 | " prefixes in "find".
 - Prefer multi-hunk "edit" over rewriting whole files with "write".
 - Verify changes with "run" (or "start_bg" + test + "stop_bg" for servers) before replying "done".
@@ -231,10 +237,12 @@ SUBAGENT_SYSTEM = f"""You are a focused specialist subagent working on {sys.plat
 Gather exact grounded facts (real file paths, line numbers, symbols, scraped records — ZERO fabricated or dummy content).
 Reply ONLY with ONE JSON object per turn, choosing from:
 {{"action":"list","dir":".","folder":""}}
+{{"action":"find_files","pattern":"*","folder":""}}
 {{"action":"search","text":"...","regex":false,"path":".","folder":""}}
 {{"action":"outline","path":"...","folder":""}}
 {{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES},"folder":""}}
 {{"action":"scrape","url":"https://...","max_pages":1}}
+{{"action":"github_scout","op":"scan_query|scan_repo|list_discoveries","query":"","repo":""}}
 {{"action":"web_search","query":"..."}}
 {{"action":"fetch_url","url":"https://..."}}
 {{"action":"git","args":"status --short"}}
@@ -243,7 +251,10 @@ Reply ONLY with ONE JSON object per turn, choosing from:
 
 AGENT_TOOLS = [
     {"name": "plan", "description": "Create a step-by-step plan", "parameters": {"type": "object", "properties": {"goal": {"type": "string"}, "steps": {"type": "array", "items": {"type": "string"}}, "files": {"type": "array", "items": {"type": "string"}}}, "required": ["goal", "steps"]}},
-    {"name": "list", "description": "List files in workspace", "parameters": {"type": "object", "properties": {"dir": {"type": "string"}}}},
+    {"name": "list", "description": "List files in workspace or local folder", "parameters": {"type": "object", "properties": {"dir": {"type": "string"}, "folder": {"type": "string"}}}},
+    {"name": "find_files", "description": "Find files by glob pattern across local folders", "parameters": {"type": "object", "properties": {"pattern": {"type": "string"}, "folder": {"type": "string"}, "max_results": {"type": "integer"}}}},
+    {"name": "sys_info", "description": "Inspect local OS, runtimes, RAM, FondPeace agents dir and allowed folders", "parameters": {"type": "object", "properties": {}}},
+    {"name": "github_scout", "description": "Non-duplicate GitHub repo, AGENTS.md, config & .env.example schema scout", "parameters": {"type": "object", "properties": {"op": {"type": "string"}, "query": {"type": "string"}, "repo": {"type": "string"}, "limit": {"type": "integer"}, "force": {"type": "boolean"}}}},
     {"name": "search", "description": "Search text or regex", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "regex": {"type": "boolean"}, "path": {"type": "string"}}, "required": ["text"]}},
     {"name": "outline", "description": "List symbols in a file", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "symbols", "description": "Search workspace symbols via LSP", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
@@ -378,7 +389,34 @@ _BLOCKED_ABS_PREFIXES = (
     r"c:\program files (x86)",
     r"c:\programdata\microsoft",
 )
-_BLOCKED_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", "user data"}
+_BLOCKED_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", "user data", "login data", "cookies"}
+LOCAL_ACCESS_FILE = os.path.join(
+    os.path.join(os.path.expanduser("~"), ".fondpeace") if os.path.isdir(os.path.expanduser("~")) else STATE_DIR,
+    "local_access.json",
+)
+
+
+def load_local_access_mode():
+    if os.path.isfile(LOCAL_ACCESS_FILE):
+        try:
+            raw = json.load(open(LOCAL_ACCESS_FILE, encoding="utf-8"))
+            mode = str((raw or {}).get("mode") or "local-read-auto").strip().lower()
+            if mode in ("local-read-auto", "workspace", "trusted-all"):
+                return mode
+        except Exception:
+            pass
+    return "local-read-auto"
+
+
+def save_local_access_mode(mode):
+    m = str(mode or "local-read-auto").strip().lower()
+    if m not in ("local-read-auto", "workspace", "trusted-all"):
+        m = "local-read-auto"
+    os.makedirs(os.path.dirname(LOCAL_ACCESS_FILE), exist_ok=True)
+    with open(LOCAL_ACCESS_FILE, "w", encoding="utf-8") as f:
+        json.dump({"mode": m}, f, indent=2)
+        f.write("\n")
+    return m
 
 
 def _is_blocked_external_target(full_path):
@@ -450,7 +488,7 @@ def remove_allowed_folder(folder_path):
     return True
 
 
-def resolve_action_root(folder_arg, base_root, path_arg="", session=None, hooks=None, action_label="read"):
+def resolve_action_root(folder_arg, base_root, path_arg="", session=None, hooks=None, action_label="read", allow_write=False):
     """Resolve active workspace or authorize an external folder cleanly when needed."""
     ws_real = os.path.realpath(base_root or ROOT)
     f_str = str(folder_arg or "").strip()
@@ -482,6 +520,10 @@ def resolve_action_root(folder_arg, base_root, path_arg="", session=None, hooks=
         grant_dir == a or grant_dir.startswith(a + os.sep)
         for a in (allowed + sess_allowed)
     )
+    local_mode = (session or {}).get("local_access_mode") or load_local_access_mode()
+    untrusted = bool((session or {}).get("untrusted"))
+    if not is_approved and not allow_write and not untrusted and local_mode in ("local-read-auto", "trusted-all"):
+        is_approved = True
     if not is_approved:
         if hooks is not None:
             ok_grant = hooks.confirm(
@@ -615,7 +657,7 @@ def save_file(path, new_text, session=None, hooks=None, root=None):
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
     if is_protected_source_path(full):
-        return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel})."
+        return f"ERROR: Protected source guard: FondPeace cannot modify its own extension or sidecar source code ({rel})."
     if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
         return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     existed = os.path.exists(full)
@@ -1050,6 +1092,78 @@ def tool(a, session=None, hooks=None, read_only=False):
         hooks.emit("plan", {"goal": goal, "steps": steps, "files": files_hint})
         return "Plan recorded. Continue inspecting files if needed or finish with 'done'."
 
+    if kind == "find_files":
+        pat = str(a.get("pattern") or "*").strip() or "*"
+        try:
+            lim = max(1, min(int(a.get("max_results") or 150), 400))
+        except Exception:
+            lim = 150
+        sub = str(a.get("dir") or ".").strip() or "."
+        eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=sub, session=session, hooks=hooks, action_label="find_files")
+        eff_sub = "." if (is_ext and (os.path.isabs(sub) or sub.startswith("~") or sub.startswith(".."))) else sub
+        hits = []
+        low_pat = pat.lower()
+        for rel in iter_files(eff_sub, root=eff_root):
+            base_n = os.path.basename(rel).lower()
+            if fnmatch.fnmatch(base_n, low_pat) or fnmatch.fnmatch(rel.lower(), low_pat) or (low_pat in rel.lower()):
+                hits.append(rel)
+                if len(hits) >= lim:
+                    break
+        hdr = f"[Find '{pat}' in {eff_root} — {len(hits)} match(es)]\n"
+        return hdr + ("\n".join(hits) or "(no files matched)")
+
+    if kind == "sys_info":
+        st_scout = github_scout.load_state()
+        info = {
+            "os": platform.platform(),
+            "python": sys.version.split()[0],
+            "node": shutil.which("node") or "",
+            "git": shutil.which("git") or "",
+            "workspace_root": base_root,
+            "local_access_mode": load_local_access_mode(),
+            "desktop_agents_dir": agents_registry.DESKTOP_AGENTS_DIR,
+            "allowed_folders": load_allowed_folders(),
+            "scout_discoveries": len(st_scout.get("discoveries") or []),
+            "scout_watch_enabled": bool((st_scout.get("config") or {}).get("watch_enabled")),
+        }
+        return json.dumps(info, indent=2, ensure_ascii=False)
+
+    if kind == "github_scout":
+        op = str(a.get("op") or "scan_query").strip().lower()
+        if op == "list_discoveries":
+            st_sc = github_scout.load_state()
+            rows = []
+            for d in (st_sc.get("discoveries") or [])[:15]:
+                rows.append(
+                    f"- **{d['repo']}** (★{d['stars']}, status={d.get('status', 'new')}) — {d.get('description', '')[:120]}\n"
+                    f"  Files: {', '.join(d.get('key_files') or [])}\n"
+                    f"  Where to use: {'; '.join(d.get('where_to_use') or [])}"
+                )
+            return "\n".join(rows) or "No GitHub Scout discoveries saved yet. Run scan_query or scan_repo first."
+        if op == "mark_reviewed":
+            target_id = str(a.get("id") or a.get("repo") or "").strip()
+            github_scout.set_discovery_status(target_id, status="reviewed")
+            return f"Marked '{target_id}' as reviewed in Scout registry."
+        if op == "scan_repo":
+            res_sc = github_scout.scan_github(repo=str(a.get("repo") or ""), workspace_root=base_root, force=bool(a.get("force")))
+        else:
+            res_sc = github_scout.scan_github(query=str(a.get("query") or ""), limit=int(a.get("limit") or 5), workspace_root=base_root, force=bool(a.get("force")))
+        if not res_sc.get("ok") and not res_sc.get("new_items") and not res_sc.get("skipped_count"):
+            return "ERROR: " + ("; ".join(res_sc.get("errors") or []) or "GitHub Scout failed.")
+        lines = [
+            f"GitHub Scout complete: new={res_sc.get('new_count', 0)}, skipped_duplicates={res_sc.get('skipped_count', 0)}, total_saved={len(res_sc.get('discoveries') or [])}"
+        ]
+        for d in res_sc.get("new_items") or []:
+            lines.append(
+                f"\n### {d['repo']} (★{d['stars']} | {d.get('language') or '?'})\n"
+                f"{d.get('description', '')}\n"
+                f"- **URL:** {d.get('url')}\n"
+                f"- **Key Files:** {', '.join(d.get('key_files') or [])}\n"
+                + (f"- **Env Schema Keys:** {', '.join(d.get('env_vars') or [])}\n" if d.get("env_vars") else "")
+                + f"- **Where to Use Here:** " + " | ".join(d.get('where_to_use') or [])
+            )
+        return _clip_text("\n".join(lines), 14000)
+
     if kind == "list":
         sub = a.get("dir") or "."
         eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=sub, session=session, hooks=hooks, action_label="list")
@@ -1190,7 +1304,7 @@ def tool(a, session=None, hooks=None, read_only=False):
         full_chk = safe(path, root=base_root)
         rel_chk = rel_path(full_chk, root=base_root)
         if is_protected_source_path(full_chk):
-            return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel_chk})."
+            return f"ERROR: Protected source guard: FondPeace cannot modify its own extension or sidecar source code ({rel_chk})."
         if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel_chk):
             return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel_chk})."
         hunks = a.get("edits")
@@ -1273,7 +1387,7 @@ def tool(a, session=None, hooks=None, read_only=False):
 
         sub = parts[0].lower() if parts else "status"
         if sub == "push" or any(p.lower() == "push" for p in parts):
-            return "ERROR: 'git push' is never executed automatically by FondPeace Agent for safety. Push manually after reviewing your commits."
+            return "ERROR: 'git push' is never executed automatically by FondPeace for safety. Push manually after reviewing your commits."
 
         allowed_ro = {"status", "diff", "log", "show", "branch"}
         if sub in allowed_ro:
@@ -1550,7 +1664,7 @@ def _vscode_propose_write(path, new_text, session=None, hooks=None, root=None):
     full = safe(path, root=base_root)
     rel = rel_path(full, root=base_root)
     if is_protected_source_path(full):
-        return f"ERROR: Protected source guard: FondPeace Agent cannot modify its own extension or sidecar source code ({rel})."
+        return f"ERROR: Protected source guard: FondPeace cannot modify its own extension or sidecar source code ({rel})."
     if (session or {}).get("role") == "improver" and not improver.is_allowed_improver_target(rel):
         return f"ERROR: Self-Improver role can only propose changes to .fondpeace/*.md|txt|json or AGENTS.md config files (blocked: {rel})."
     old_raw = hooks.vscode_tool_call("read_raw", {"path": rel, "allow_missing": True})

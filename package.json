@@ -1,8 +1,8 @@
 {
   "name": "fondpeace-agent",
-  "displayName": "FondPeace Agent",
-  "description": "FondPeace Agent: AI coding workspace with 14 specialist agents (Manager, Cross-Folder, Scraper, Docs & more), LM Studio Model Hub, Global History, Rich Markdown, and Composer",
-  "version": "1.1.0",
+  "displayName": "FondPeace",
+  "description": "FondPeace: AI coding workspace with 20 specialist agents (Manager, Assistant, GitHub Scout, Cross-Folder, Scraper, UI, DevOps & more), Model Hub, Global History & Composer",
+  "version": "1.2.0",
   "publisher": "fondpeace",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -46,6 +46,9 @@
     "onCommand:fondpeace.openChat",
     "onCommand:fondpeace.openExtensionListing",
     "onCommand:fondpeace.openAgentsFolder",
+    "onCommand:fondpeace.openQuickMenu",
+    "onCommand:fondpeace.openGitHubScout",
+    "onCommand:fondpeace.openManagerBrief",
     "onCommand:fondpeace.launchRole",
     "onCommand:fondpeace.setApiKey",
     "onCommand:fondpeace.clearApiKeys",
@@ -77,7 +80,7 @@
       "activitybar": [
         {
           "id": "fondpeace-launcher",
-          "title": "FondPeace Agent",
+          "title": "FondPeace",
           "icon": "media/fondpeace-activity.svg"
         }
       ],
@@ -112,8 +115,24 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "fondpeace.openQuickMenu",
+        "title": "FondPeace: Quick Hub Menu",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "fondpeace.openGitHubScout",
+        "title": "FondPeace: GitHub & Repo Scout",
+        "icon": "$(telescope)"
+      },
+      {
+        "command": "fondpeace.openManagerBrief",
+        "title": "FondPeace: Manager & Assistant Briefing",
+        "icon": "$(briefcase)"
+      },
+      {
         "command": "fondpeace.openAgentsFolder",
-        "title": "FondPeace: Open Desktop Agents Folder"
+        "title": "FondPeace: Open Desktop Agents Folder",
+        "icon": "$(folder-library)"
       },
       {
         "command": "fondpeace.openExtensionListing",
@@ -294,19 +313,39 @@
           "group": "navigation@1"
         },
         {
-          "command": "fondpeace.setApiKey",
+          "command": "fondpeace.openGitHubScout",
           "when": "view == fondpeace.chatView",
           "group": "navigation@2"
         },
         {
-          "command": "fondpeace.restartSidecar",
+          "command": "fondpeace.openQuickMenu",
           "when": "view == fondpeace.chatView",
           "group": "navigation@3"
         },
         {
-          "command": "fondpeace.openAgentWorkspace",
+          "command": "fondpeace.setApiKey",
+          "when": "view == fondpeace.chatView",
+          "group": "navigation@4"
+        },
+        {
+          "command": "fondpeace.restartSidecar",
+          "when": "view == fondpeace.chatView",
+          "group": "navigation@5"
+        },
+        {
+          "command": "fondpeace.openAgentsFolder",
           "when": "view == fondpeace.launcherView",
           "group": "navigation@1"
+        },
+        {
+          "command": "fondpeace.openGitHubScout",
+          "when": "view == fondpeace.launcherView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fondpeace.openAgentWorkspace",
+          "when": "view == fondpeace.launcherView",
+          "group": "navigation@3"
         }
       ],
       "editor/title": [
@@ -314,6 +353,11 @@
           "command": "fondpeace.openChat",
           "when": "!isInDiffEditor",
           "group": "navigation@9"
+        },
+        {
+          "command": "fondpeace.openQuickMenu",
+          "when": "!isInDiffEditor",
+          "group": "navigation@10"
         },
         {
           "command": "fondpeace.applyDiff",
@@ -368,7 +412,7 @@
       }
     ],
     "configuration": {
-      "title": "FondPeace Agent",
+      "title": "FondPeace",
       "properties": {
         "fondpeace.pythonPath": {
           "type": "string",
@@ -390,21 +434,37 @@
           "default": "coder",
           "enum": [
             "manager",
+            "assistant",
+            "github_scout",
             "coder",
             "cross_folder",
             "scraper",
             "architect",
             "debugger",
             "refactorer",
+            "ui_designer",
             "tester",
             "reviewer",
             "security",
+            "devops_ci",
+            "sql_db",
+            "perf_profiler",
             "researcher",
             "planner",
             "docs",
             "improver"
           ],
-          "description": "Default specialist agent role selected in the FondPeace chat panel."
+          "description": "Default specialist agent role selected in the FondPeace panel."
+        },
+        "fondpeace.localAccessMode": {
+          "type": "string",
+          "default": "local-read-auto",
+          "enum": [
+            "local-read-auto",
+            "workspace",
+            "trusted-all"
+          ],
+          "description": "Controls cross-folder read/search discovery: 'local-read-auto' (default) allows seamless non-secret reads/finds across local user folders while always guarding OS/secret folders and requiring confirmation for deletes/risky commands."
         },
         "fondpeace.defaultProvider": {
           "type": "string",

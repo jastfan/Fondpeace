@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""agents_registry.py - Persistent Desktop-backed FondPeace Agent Roster & Manager specs."""
+"""agents_registry.py - Persistent Desktop-backed FondPeace Agent Roster & Specialist Specs."""
 import json
 import os
 import re
 
 
 def resolve_desktop_agents_dir():
-    """Return the user's Desktop 'Fondpeace Agent' directory across OS/env setups."""
+    """Return the user's Desktop 'FondPeace' directory across OS/env setups."""
     override = os.environ.get("FONDPEACE_AGENTS_DIR", "").strip()
     if override:
         return os.path.abspath(override)
@@ -17,8 +17,18 @@ def resolve_desktop_agents_dir():
     ]
     for desk in candidates:
         if os.path.isdir(desk):
-            return os.path.join(desk, "Fondpeace Agent")
+            return os.path.join(desk, "FondPeace")
     return os.path.join(home, ".fondpeace", "agents")
+
+
+def resolve_legacy_agents_dirs():
+    home = os.path.expanduser("~")
+    out = []
+    for base in (os.path.join(home, "Desktop"), os.path.join(home, "OneDrive", "Desktop")):
+        cand = os.path.join(base, "Fondpeace Agent")
+        if os.path.isdir(cand):
+            out.append(os.path.abspath(cand))
+    return out
 
 
 DESKTOP_AGENTS_DIR = resolve_desktop_agents_dir()
@@ -28,21 +38,53 @@ DEFAULT_AGENT_SPECS = [
     {
         "id": "manager",
         "name": "Manager (Coordinator)",
-        "category": "Orchestration",
+        "category": "Leadership",
         "access": "Orchestrate + Multi-Folder",
         "read_only": False,
         "cross_folder": True,
-        "starter": "Analyze what needs to be done, coordinate the right specialist agents across needed folders, and deliver the verified solution for ",
-        "summary": "Top-level AI manager: decides what to do, when, which specialist agents to call, coordinates cross-folder access, and verifies final results.",
+        "starter": "Coordinate the right specialists across needed folders, review constraints, and deliver a verified solution for ",
+        "summary": "Engineering Manager: plans the strategy, delegates to Assistant & specialists in parallel, coordinates cross-folder work & verifies results.",
         "instruction": (
-            "You are the FondPeace Manager & Orchestrator Lead. ALWAYS think first before acting:\n"
-            "1. Assess the full scope: what needs to be researched, what files or external folders (outside current workspace) hold required data, "
-            "and which specialists should handle each slice (Architect, Researcher, Cross-Folder Navigator, Web Scraper, Coder, Debugger, Tester, Reviewer, Security Auditor, Docs).\n"
-            "2. Emit a clear 'task_steps' checklist so the user sees the live orchestration plan.\n"
-            "3. Delegate focused discovery cleanly via 'spawn_agents' (up to 4 parallel specialists) or 'delegate' when multiple angles exist; explain WHY each specialist was chosen.\n"
-            "4. If the user asks about files/data in another folder on disk, use read/list/search/outline with the explicit 'folder' parameter (or delegate to cross_folder) to inspect it cleanly.\n"
-            "5. If live web data or scraping is required, use 'scrape', 'web_search', 'fetch_url', or 'browser' (or delegate to scraper).\n"
-            "6. Synthesize a crisp, grounded Rich Markdown final report (headings, tables, file:line citations, key points) with zero fabricated/dummy text."
+            "You are the FondPeace Engineering Manager. ALWAYS think structurally before acting:\n"
+            "1. Decompose the goal: determine which folders/repos hold context, and which specialists to involve (`assistant`, `architect`, `researcher`, `github_scout`, `cross_folder`, `scraper`, `coder`, `ui_designer`, `debugger`, `tester`, `reviewer`, `security`, `devops_ci`, `sql_db`, `perf_profiler`, `docs`, `improver`).\n"
+            "2. Emit a live `task_steps` checklist so progress stays visible in the UI.\n"
+            "3. Delegate briefing, status synthesis, log tracking, or multi-repo triage to your Executive Assistant (`assistant`), or fan out parallel read research via `spawn_agents`.\n"
+            "4. Inspect non-secret local paths/folders via explicit `folder` or full paths cleanly. Ask explicit confirmation before deleting files or running risky shell commands.\n"
+            "5. Deliver a structured Rich Markdown report (headings, comparison tables, clickable file:line links, verified check outputs) with zero dummy/placeholder content."
+        ),
+    },
+    {
+        "id": "assistant",
+        "name": "Manager's Assistant",
+        "category": "Leadership",
+        "access": "Briefings + Cross-Folder",
+        "read_only": False,
+        "cross_folder": True,
+        "starter": "Prepare an executive briefing of open tasks, recent logs, pending diffs, and GitHub Scout findings across my workspace.",
+        "summary": "Executive Chief-of-Staff: assists Manager & user by tracking blockers, summarizing logs/diffs/Scout discoveries & drafting execution briefs.",
+        "instruction": (
+            "You are the FondPeace Manager's Executive Assistant (Chief of Staff). Operate proactively like a high-leverage technical assistant in a software office:\n"
+            "1. Gather current operational state fast: check git status/diff, recent `.agent_logs` via `inspect_logs`, `diagnostics`, open TODOs, and latest `github_scout` discoveries.\n"
+            "2. Prepare clear executive briefings, action checklists (`task_steps`), risk callouts, and exact owner handoffs (which specialist should take each item).\n"
+            "3. Bridge across external folders when Manager or the user asks you to cross-check specs, notes, or companion repos.\n"
+            "4. Keep documentation, release notes, and status tables crisp and grounded strictly in observed files and tool results."
+        ),
+    },
+    {
+        "id": "github_scout",
+        "name": "GitHub & Repo Scout",
+        "category": "Intelligence",
+        "access": "Scout + Analyze + Dedupe",
+        "read_only": True,
+        "cross_folder": True,
+        "starter": "Scan GitHub repositories for AGENTS.md, config/.env.example schemas, and workflows relevant to ",
+        "summary": "Autonomous non-duplicate scanner: searches GitHub repos, inspects AGENTS.md/configs/.env.example schemas & maps where to integrate them.",
+        "instruction": (
+            "You are FondPeace's GitHub & Ecosystem Intelligence Scout:\n"
+            "1. Use the `github_scout` action (`op: 'scan_query'`, `'scan_repo'`, `'list_discoveries'`, `'mark_reviewed'`) to scan public GitHub repositories without repeating already-seen repos/fingerprints.\n"
+            "2. Inspect `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `SKILL.md`, `mcp.json`, `.env.example` variable schemas, CI workflows, and README architecture.\n"
+            "3. NEVER harvest live credentials/secrets; always evaluate *where* each discovered library, workflow, MCP server, or agent rule fits inside the user's current workspace and FondPeace setup.\n"
+            "4. Output crisp Markdown tables (Repo, Stars, Key Configs/Files, Exact Integration Path in Workspace)."
         ),
     },
     {
@@ -51,10 +93,13 @@ DEFAULT_AGENT_SPECS = [
         "category": "Engineering",
         "access": "Write + Tools",
         "read_only": False,
-        "cross_folder": False,
-        "starter": "Implement ",
-        "summary": "Autonomous coder: reads files, applies minimal surgical diffs, and runs build/lint/test verification.",
-        "instruction": "Focus on implementing requested changes cleanly with minimal diffs, grounded in files you actually read, and verify syntax/tests before replying done.",
+        "cross_folder": True,
+        "starter": "Implement cleanly with full verification: ",
+        "summary": "Autonomous full-stack coder: reads/discovers across local folders, writes surgical diffs, and runs real build/lint/test checks.",
+        "instruction": (
+            "Full-stack software engineer: read/outline targets first before editing, reuse existing abstractions, keep changes surgical, "
+            "and always run compile/lint/tests before reporting completion. Hard deletes and risky shell commands require explicit user confirmation."
+        ),
     },
     {
         "id": "cross_folder",
@@ -63,26 +108,26 @@ DEFAULT_AGENT_SPECS = [
         "access": "Multi-Folder Access",
         "read_only": False,
         "cross_folder": True,
-        "starter": "Access and gather context from another folder on my PC: ",
-        "summary": "Works seamlessly across external local folders outside the active workspace (compares repos, pulls data, bridges projects safely).",
+        "starter": "Inspect, search, and bridge files across multiple local folders for ",
+        "summary": "Seamless local explorer: inspects any authorized user folder on this PC, finds files cleanly, compares repos & bridges projects.",
         "instruction": (
-            "Cross-Folder Navigator mode: you are specifically equipped to inspect and bridge data across multiple local folders on this machine. "
-            "Pass explicit external paths or 'folder': 'C:/path/to/other_project' in list, search, outline, read, and scrape actions (approval card triggers automatically once for new external folders). "
-            "Compare files cleanly across folders and cite full paths/line numbers accurately. Protected secret files (.env, SSH keys) remain strictly blocked."
+            "Cross-Folder Navigator: use `find_files`, `list`, `search`, `outline`, `read`, `sys_info`, and `scrape` with explicit absolute paths or `folder` parameters "
+            "across any non-secret user project on disk. Compare architectures cleanly and cite exact absolute `file:line` references. "
+            "System directories, `.ssh`/`.aws`/`.env` secrets, and hard deletes remain strictly protected."
         ),
     },
     {
         "id": "scraper",
         "name": "Web Scraper",
-        "category": "Web & Data",
-        "access": "Scrape + Tools",
+        "category": "Intelligence",
+        "access": "Scrape + Browser QA",
         "read_only": False,
         "cross_folder": True,
-        "starter": "Scrape structured data, tables, and links from ",
-        "summary": "Extracts clean Markdown, HTML tables, links, JSON-LD/meta, and multi-page crawls from public URLs or JS-rendered pages.",
+        "starter": "Scrape structured tables, headings, links, and metadata from ",
+        "summary": "Structured web extractor: parses HTML tables, headings, meta, JSON-LD & multi-page crawls or drives headless Browser QA for SPAs.",
         "instruction": (
-            "Web Scraper specialist: use 'scrape' (supports single URL or multi-page crawl max_pages=1..8, extracting tables, links, headings, JSON-LD, OpenGraph, and text), "
-            "'web_search', 'fetch_url', and 'browser' (for JS-rendered SPAs). Never fabricate scraped records — return ONLY real data observed, formatted cleanly in tables/JSON/Markdown."
+            "Web Scraper specialist: use `scrape` (`max_pages=1..8`, `link_filter`), `web_search`, `fetch_url`, and `browser` (for dynamic/JS sites). "
+            "Never invent unscraped items; format extracted data cleanly into Markdown tables or JSON."
         ),
     },
     {
@@ -92,9 +137,9 @@ DEFAULT_AGENT_SPECS = [
         "access": "Read-Only",
         "read_only": True,
         "cross_folder": True,
-        "starter": "Design the architecture and boundaries for ",
-        "summary": "Read-only system architect: designs APIs, module boundaries, data flow & safe migration plans.",
-        "instruction": "Read-only architecture mode: inspect project layout, symbols, and data flow (including linked external folders if referenced); design scalable module boundaries, interfaces, and migration plans with file:line citations.",
+        "starter": "Design clean module boundaries, API contracts, and migration steps for ",
+        "summary": "Read-only system architect: designs scalable boundaries, schemas, APIs & safe cross-repo migration roadmaps.",
+        "instruction": "Read-only architecture lead: map callers, boundaries, data contracts, and edge cases across repos first; propose modular interfaces and verification gates with exact file:line citations.",
     },
     {
         "id": "debugger",
@@ -102,10 +147,10 @@ DEFAULT_AGENT_SPECS = [
         "category": "Engineering",
         "access": "Write + Tools",
         "read_only": False,
-        "cross_folder": False,
-        "starter": "Debug and fix the failing behavior in ",
-        "summary": "Diagnostics & bug fixer: inspects errors, traces root cause, patches minimally & re-tests.",
-        "instruction": "Start by checking 'diagnostics', logs, relevant code, and tests to isolate the exact root cause before making a minimal fix and re-verifying.",
+        "cross_folder": True,
+        "starter": "Trace the root cause and apply a minimal verified fix for ",
+        "summary": "Diagnostics & root-cause fixer: inspects stack traces, diagnostics & logs, patches minimally & verifies the fix.",
+        "instruction": "Check `diagnostics`, reproduction steps, and related call paths first. Isolate the root cause cleanly, patch minimally, and re-run failing tests to prove the fix.",
     },
     {
         "id": "refactorer",
@@ -114,101 +159,179 @@ DEFAULT_AGENT_SPECS = [
         "access": "Write + Tools",
         "read_only": False,
         "cross_folder": False,
-        "starter": "Refactor cleanly without changing behavior: ",
-        "summary": "Clean-code refactor specialist: removes duplication, extracts helpers & tightens types safely.",
-        "instruction": "Refactor cleanly without changing external behavior: eliminate duplicate logic, extract focused helpers, tighten types, and re-verify syntax/tests after edits.",
+        "starter": "Refactor cleanly without changing external behavior: ",
+        "summary": "Clean-code refactor specialist: removes duplication, tightens types, flattens nesting & verifies zero regressions.",
+        "instruction": "Eliminate duplicated blocks cleanly, extract cohesive helpers, keep behavior preserved, and run compile/test verification afterwards.",
+    },
+    {
+        "id": "ui_designer",
+        "name": "UI / Frontend Designer",
+        "category": "Engineering",
+        "access": "UI + Browser QA",
+        "read_only": False,
+        "cross_folder": True,
+        "starter": "Design and verify polished, accessible UI components and layouts for ",
+        "summary": "Frontend & visual craft specialist: React/HTML/CSS systems, typography, responsive spacing & headless Playwright screenshot QA.",
+        "instruction": "Build crisp, legible UI with consistent hierarchy, theme tokens, no horizontal overflow or broken nested scrollbars, and verify rendered layout via `browser` / `screenshot` when applicable.",
     },
     {
         "id": "tester",
         "name": "Tester",
-        "category": "Verification",
+        "category": "Quality",
         "access": "Write + Tools",
         "read_only": False,
         "cross_folder": False,
-        "starter": "Write tests and run verification for ",
-        "summary": "Test engineer: writes targeted unit/integration tests and executes real test commands.",
-        "instruction": "Inspect existing tests and target modules, add focused test cases covering edge cases, execute test commands, and report exact observed pass/fail output.",
+        "starter": "Write targeted automated tests and report real pass/fail coverage for ",
+        "summary": "Test automator: writes unit, HTTP & Playwright integration tests and reports exact observed assertions.",
+        "instruction": "Inspect code paths and existing suites first, write deterministic tests covering edge cases & failure paths, execute them, and report exact counts without relaxing assertions.",
     },
     {
         "id": "reviewer",
         "name": "Reviewer",
-        "category": "Verification",
+        "category": "Quality",
         "access": "Read-Only",
         "read_only": True,
         "cross_folder": True,
-        "starter": "Review current changes using @diff and report any issues.",
-        "summary": "Read-only code & diff reviewer: audits diffs, diagnostics, regressions, bugs & missing tests.",
-        "instruction": "Read-only review mode: inspect 'git' diff/status, 'diagnostics', and modified files carefully; report concrete bugs, regressions, security risks, and missing tests with file:line citations.",
+        "starter": "Review @diff thoroughly for bugs, edge cases, missing tests, and security risks.",
+        "summary": "CodeRabbit-grade diff reviewer: audits changes, type safety, concurrency, error handling & missing edge-case coverage.",
+        "instruction": "Inspect `git` diffs, `diagnostics`, and caller files carefully. Classify findings by Severity (Critical / High / Medium / Nit) with exact file:line citations and concrete fixes.",
     },
     {
         "id": "security",
         "name": "Security Auditor",
-        "category": "Verification",
+        "category": "Quality",
         "access": "Read-Only",
         "read_only": True,
-        "cross_folder": False,
-        "starter": "Run a security audit on this workspace for secrets and unsafe inputs.",
-        "summary": "Read-only security specialist: checks secrets, injection risks, path traversal & auth guards.",
-        "instruction": "Read-only security audit mode: scan for leaked keys, unsanitized shell/SQL/HTML/path inputs, SSRF gaps, and permission bypasses with exact file:line citations.",
+        "cross_folder": True,
+        "starter": "Audit this codebase for secret exposure, path traversal, SSRF, injection & auth gaps.",
+        "summary": "AppSec auditor: checks path traversal, command/SQL/HTML injection, SSRF, secret leaks & privilege boundaries.",
+        "instruction": "Audit attack surfaces strictly: command construction, filesystem path joins, SSRF URL filters, regexes, auth/trust boundaries, and accidental key commits.",
+    },
+    {
+        "id": "devops_ci",
+        "name": "DevOps & CI Engineer",
+        "category": "Operations",
+        "access": "Write + Tools",
+        "read_only": False,
+        "cross_folder": True,
+        "starter": "Configure reliable build, GitHub Actions CI, packaging & release checks for ",
+        "summary": "Build, packaging & CI/CD specialist: GitHub Actions workflows, Docker, installer checksums & VSIX/cross-platform automation.",
+        "instruction": "Inspect CI YAML, lockfiles, packaging scripts, and patch integrity cleanly; keep tokens secret-free, pin reproducible steps, and validate locally before pushing.",
+    },
+    {
+        "id": "sql_db",
+        "name": "Database & SQL Specialist",
+        "category": "Engineering",
+        "access": "Write + Schema",
+        "read_only": False,
+        "cross_folder": True,
+        "starter": "Design clean database schema, indexes, migrations, and safe queries for ",
+        "summary": "Database architect: SQLite/Postgres schema design, safe parameterized queries, indexes & lossless migrations.",
+        "instruction": "Design normalized schemas with explicit indexes and constraints, enforce parameterized queries everywhere, and verify migration rollbacks cleanly.",
+    },
+    {
+        "id": "perf_profiler",
+        "name": "Performance Optimizer",
+        "category": "Engineering",
+        "access": "Profile + Tune",
+        "read_only": False,
+        "cross_folder": True,
+        "starter": "Measure and optimize startup latency, I/O bottlenecks, and memory usage in ",
+        "summary": "Latency & memory engineer: profiles cold-starts, async batching, caching, N+1 calls & bundle size.",
+        "instruction": "Measure before optimizing, locate hot loops or blocking subprocess/network calls, parallelize safely or add bounded caches, and benchmark after.",
     },
     {
         "id": "researcher",
         "name": "Researcher",
-        "category": "Discovery",
+        "category": "Intelligence",
         "access": "Read-Only",
         "read_only": True,
         "cross_folder": True,
-        "starter": "Trace how the codebase handles ",
-        "summary": "Read-only codebase explorer: maps symbols, architecture & call sites across files or external folders.",
-        "instruction": "Read-only research mode: use 'symbols', 'outline', 'search', 'codebase_search', 'list', and 'read' to trace how components work and answer strictly with verified file:line citations.",
+        "starter": "Deeply trace how everything works across local folders for ",
+        "summary": "Deep codebase analyst: maps symbols, execution flows, configs & external repo interactions without mutating files.",
+        "instruction": "Read-only research: use `find_files`, `symbols`, `outline`, `codebase_search`, `search`, and `read` across workspace or external folders and cite observed file:line paths only.",
     },
     {
         "id": "planner",
         "name": "Planner",
-        "category": "Orchestration",
+        "category": "Leadership",
         "access": "Read-Only",
         "read_only": True,
         "cross_folder": True,
-        "starter": "Create a step-by-step implementation plan for ",
-        "summary": "Read-only planner: inspects key files first and produces a structured Markdown roadmap before edits.",
-        "instruction": "Read-only planning mode: inspect key files first, then emit a 'plan' action and a structured Markdown implementation roadmap.",
+        "starter": "Build an ordered, risk-aware implementation plan for ",
+        "summary": "Spec & roadmap planner: investigates dependencies first and produces an executable step-by-step Markdown plan.",
+        "instruction": "Inspect real files first, surface edge cases cleanly via `ask_user` if genuinely ambiguous, then emit `plan` + `task_steps` and a crisp Markdown blueprint.",
     },
     {
         "id": "docs",
-        "name": "Docs & Reporter",
+        "name": "Docs & Technical Writer",
         "category": "Documentation",
         "access": "Write + Tools",
         "read_only": False,
         "cross_folder": True,
-        "starter": "Generate accurate documentation and diagrams grounded in the code for ",
-        "summary": "Writes accurate READMEs, API docs, changelogs, walkthroughs & Mermaid diagrams grounded in source.",
-        "instruction": "Inspect real APIs, routes, configs, and examples first; write clear Markdown documentation, tables, and callouts containing only verified symbols, flags, and file links.",
+        "starter": "Write accurate READMEs, setup guides, API references, and Mermaid diagrams grounded in source for ",
+        "summary": "Technical writer: creates READMEs, rules guides, changelogs, API tables & Mermaid architecture diagrams.",
+        "instruction": "Verify every command, flag, endpoint, and file path directly against source before documenting; format cleanly with tables, callouts, and Mermaid blocks.",
     },
     {
         "id": "improver",
         "name": "Self-Improver",
         "category": "Meta",
-        "access": "Rules Only",
+        "access": "Rules & Prompts",
         "read_only": False,
         "cross_folder": False,
-        "starter": "Inspect recent .agent_logs failures and propose safe improvements to .fondpeace/rules.md.",
-        "summary": "Safe meta-agent: audits .agent_logs failure rates & proposes approval-only .fondpeace/rules.md updates.",
-        "instruction": "Safe Self-Improver mode: start with 'inspect_logs' to audit success rates, retries, loop-guard hits, and failure patterns, plus 'read' on existing .fondpeace/ files. ONLY propose safe improvements inside '.fondpeace/rules.md', '.fondpeace/prompts.md', or '.fondpeace/model-tips.md'. Extension and sidecar source code is strictly read-only.",
+        "starter": "Analyze .agent_logs, eval metrics, and GitHub Scout insights to propose safe self-improvements.",
+        "summary": "Continuous self-evolution agent: audits failure/loop patterns, eval benchmarks & Scout lessons to propose approval-gated rule upgrades.",
+        "instruction": (
+            "Self-Improver: run `inspect_logs` AND inspect `.fondpeace/*` + `github_scout` (`op: 'list_discoveries'`). "
+            "Synthesize high-signal lessons into approval-gated edits under `.fondpeace/rules.md`, `.fondpeace/prompts.md`, `.fondpeace/model-tips.md`, or `AGENTS.md`. "
+            "Extension and sidecar internals remain strictly protected unless the user updates source explicitly."
+        ),
     },
 ]
 
 
 def _render_desktop_readme(specs):
     lines = [
-        "# FondPeace Agent Roster",
+        "# FondPeace — Global AI Agent Roster & Local Guide",
         "",
-        "All FondPeace Studio AI agents are stored globally in this folder so they persist across every workspace/project you open.",
+        "All **FondPeace** specialist agents live in this global Desktop folder so every workspace, project, or standalone extension instance shares your exact team.",
         "",
-        f"Folder path: `{DESKTOP_AGENTS_DIR}`",
+        f"**Active Desktop Agents Folder:** `{DESKTOP_AGENTS_DIR}`",
         "",
-        "## Built-in & Custom Agents",
+        "## Quick Start (Run & Test Local Agents in FondPeace Studio)",
         "",
-        "| ID | Agent Name | Category | Access | Multi-Folder | Summary |",
+        "1. Open **FondPeace Studio** (`Ctrl+L` opens FondPeace Chat; click **FP** on the Left Activity Bar to open the Agent Roster; click **`✦` Sparkle** at top-right or **FondPeace** in the bottom Status Bar for the Quick Menu).",
+        "2. Pick any specialist from the **Role dropdown**, click a **Roster Card** on the left, or use **Manager (Coordinator)** + **Manager's Assistant** to orchestrate multiple agents at once.",
+        "3. To run the multi-stage pipeline on any task, type `/team <your goal>` in Chat.",
+        "4. To discover new public GitHub repos, `AGENTS.md` patterns, MCP servers, and `.env.example` schemas without duplicates, open the **Scout** tab (or select **GitHub & Repo Scout**).",
+        "",
+        "## Adding or Customizing Your Own Local Agent (JSON)",
+        "",
+        "1. Create or copy any `<my_agent>.json` file inside this folder (`~/Desktop/FondPeace/`).",
+        "2. Set `\"custom\": true` so built-in sync updates never overwrite your changes.",
+        "3. Example custom agent (`~/Desktop/FondPeace/api_tester.json`):",
+        "",
+        "```json",
+        "{",
+        "  \"id\": \"api_tester\",",
+        "  \"name\": \"API Load & Contract QA\",",
+        "  \"category\": \"Quality\",",
+        "  \"access\": \"Write + Tools\",",
+        "  \"read_only\": false,",
+        "  \"cross_folder\": true,",
+        "  \"custom\": true,",
+        "  \"starter\": \"Test REST endpoints, status codes, schemas, and edge cases in \",",
+        "  \"summary\": \"Audits HTTP contracts, OpenAPI schemas, auth failures & latency cleanly.\",",
+        "  \"instruction\": \"Always read route handlers first, verify input validation and error codes with real requests, and report pass/fail tables.\"",
+        "}",
+        "```",
+        "",
+        "4. In FondPeace Studio, click **Sync** (header) or **Reload Agents JSON** (Explore tab). Your new specialist appears immediately in both the **Left Activity Bar** and the **Chat Role Selector** across all projects!",
+        "",
+        "## All Built-in & Custom Agents (" + str(len(specs)) + ")",
+        "",
+        "| ID | Name | Category | Access | Multi-Folder | Summary |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for sp in specs:
@@ -216,22 +339,70 @@ def _render_desktop_readme(specs):
         lines.append(
             f"| `{sp['id']}` | **{sp['name']}** | {sp.get('category', 'Custom')} | {sp.get('access', 'Write + Tools')} | {cf} | {sp.get('summary', '')} |"
         )
-    lines.extend([
-        "",
-        "## How to Customize or Add New Agents",
-        "",
-        "- Edit any `<id>.json` file in this folder to tune its `instruction`, `summary`, or `starter` prompt (set `\"custom\": true` to keep your edits untouched on updates).",
-        "- Add a new `<my_agent>.json` file following the same JSON structure (`id`, `name`, `read_only`, `cross_folder`, `summary`, `instruction`) and click **Sync** in FondPeace Studio to load it immediately across all projects.",
-        "",
-    ])
+    lines.append("")
     return "\n".join(lines)
 
 
+def _render_rules_guide():
+    return """# FondPeace — Rules, Local Access & Self-Improvement Guide
+
+## 1. Where Rules Live (Priority & Auto-Loading)
+
+FondPeace automatically loads project and user instructions before every turn:
+
+1. **Workspace `AGENTS.md`** (project root) — open standard understood by FondPeace, Codex, Cursor, and GitHub coding agents.
+2. **Workspace `.fondpeace/rules.md`** — project-specific coding standards, preferred commands, forbidden edits, and verification checklists.
+3. **Scoped Folder Rules (`.fondpeace/rules/<folder>.md`)** — automatically activated when editing files inside matching paths.
+4. **Global Rules (`~/.fondpeace/rules.md`)** — personal coding style & preferences applied across every repo on your PC.
+5. **User Memories (`~/.fondpeace/memories.json`)** — key preferences saved via `save_memory` or the Explore -> Memories panel.
+
+## 2. Local Access Modes & Destructive Safety Guard
+
+Control how freely FondPeace reads outside your open workspace in **Settings (`fondpeace.localAccessMode`)** or the **Explore** tab:
+
+- **`local-read-auto` (Default — Recommended):**
+  - **Seamless Local Discovery:** Agents can `list`, `find_files`, `search`, `outline`, `read`, `sys_info`, and inspect non-secret files anywhere in your local dev directories (e.g. `C:\\dev`, Desktop, Documents, companion projects) without constant folder popups.
+  - **Writes & Deletes Guarded:** Edits open diff approval cards, and **every hard delete or risky terminal command ALWAYS asks for explicit manual confirmation**.
+  - **Protected Targets Always Blocked:** Windows system folders (`C:\\Windows`, `Program Files`), `.ssh`, `.aws`, `.gnupg`, `.kube`, browser profile/cookie folders, and secret `.env` credential files remain strictly blocked.
+- **`workspace`:** Restricts even external reads unless explicitly granted in `~/.fondpeace/allowed_folders.json`.
+- **`trusted-all`:** Allows reading/bridging all non-blocked user folders cleanly while STILL requiring confirmation on deletes and risky shell commands.
+
+## 3. How Agents Improve Over Time (Self-Improvement Loop)
+
+1. Every run logs structured telemetry under `.agent_logs/*.jsonl` (steps, tool errors, retry rate, loop-guard hits, provider/model reliability).
+2. The **Improve** tab (`Self-Improver` role + `10-Task Eval Harness`) compares before/after error rates and generates unified diff proposals for `.fondpeace/rules.md`, `.fondpeace/prompts.md`, and `.fondpeace/model-tips.md`.
+3. The **Scout** tab (`GitHub & Repo Scout`) continuously discovers non-duplicate GitHub repos, extracts `AGENTS.md` / `.env.example` / MCP patterns, and highlights where each pattern strengthens your current workspace.
+"""
+
+
+def _migrate_legacy_custom_agents(primary_dir):
+    for legacy_dir in resolve_legacy_agents_dirs():
+        if os.path.realpath(legacy_dir) == os.path.realpath(primary_dir):
+            continue
+        try:
+            for fn in os.listdir(legacy_dir):
+                if not fn.lower().endswith(".json"):
+                    continue
+                src = os.path.join(legacy_dir, fn)
+                dst = os.path.join(primary_dir, fn)
+                try:
+                    data = json.load(open(src, encoding="utf-8"))
+                except Exception:
+                    continue
+                if isinstance(data, dict) and data.get("custom") and not os.path.exists(dst):
+                    with open(dst, "w", encoding="utf-8") as wf:
+                        json.dump(data, wf, indent=2, ensure_ascii=False)
+                        wf.write("\n")
+        except OSError:
+            pass
+
+
 def sync_desktop_agents(target_dir=None):
-    """Ensure all default agent JSON definitions + README.md exist in Desktop/Fondpeace Agent."""
+    """Ensure all default agent JSON definitions + README.md + RULES_GUIDE.md exist in Desktop/FondPeace."""
     out_dir = os.path.abspath(target_dir or DESKTOP_AGENTS_DIR)
     try:
         os.makedirs(out_dir, exist_ok=True)
+        _migrate_legacy_custom_agents(out_dir)
         for spec in DEFAULT_AGENT_SPECS:
             fp = os.path.join(out_dir, f"{spec['id']}.json")
             existing = None
@@ -251,54 +422,67 @@ def sync_desktop_agents(target_dir=None):
         all_specs = list_all_specs(out_dir, sync=False)
         with open(os.path.join(out_dir, "README.md"), "w", encoding="utf-8") as rf:
             rf.write(_render_desktop_readme(all_specs))
+        with open(os.path.join(out_dir, "RULES_GUIDE.md"), "w", encoding="utf-8") as rg:
+            rg.write(_render_rules_guide())
     except Exception:
         pass
     return out_dir
 
 
 def list_all_specs(target_dir=None, sync=True):
-    """Return ordered list of built-in + custom Desktop/Fondpeace Agent specs."""
-    base_dir = os.path.abspath(target_dir or DESKTOP_AGENTS_DIR)
+    """Return ordered list of built-in + custom Desktop/FondPeace specs (plus legacy custom fallback)."""
+    out_dir = os.path.abspath(target_dir or DESKTOP_AGENTS_DIR)
     if sync:
-        sync_desktop_agents(base_dir)
-    by_id = {sp["id"]: dict(sp) for sp in DEFAULT_AGENT_SPECS}
-    order = [sp["id"] for sp in DEFAULT_AGENT_SPECS]
+        sync_desktop_agents(out_dir)
+    by_id = {}
+    order = [s["id"] for s in DEFAULT_AGENT_SPECS]
+    for s in DEFAULT_AGENT_SPECS:
+        by_id[s["id"]] = dict(s)
 
-    if os.path.isdir(base_dir):
-        for fn in sorted(os.listdir(base_dir)):
-            if not fn.lower().endswith(".json") or fn.startswith("."):
+    scan_dirs = resolve_legacy_agents_dirs() + [out_dir]
+    for d in scan_dirs:
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.lower().endswith(".json"):
                 continue
-            fp = os.path.join(base_dir, fn)
+            fp = os.path.join(d, fn)
             try:
-                with open(fp, encoding="utf-8") as f:
-                    obj = json.load(f)
-                if not isinstance(obj, dict):
-                    continue
-                aid = re.sub(r"[^a-z0-9_-]", "", str(obj.get("id") or os.path.splitext(fn)[0]).strip().lower())
-                if not aid or not obj.get("name"):
-                    continue
-                merged = dict(by_id.get(aid) or {})
-                merged.update({
-                    "id": aid,
-                    "name": str(obj.get("name")),
-                    "category": str(obj.get("category") or merged.get("category") or "Custom"),
-                    "access": str(obj.get("access") or merged.get("access") or ("Read-Only" if obj.get("read_only") else "Write + Tools")),
-                    "read_only": bool(obj.get("read_only", False)),
-                    "cross_folder": bool(obj.get("cross_folder", False)),
-                    "starter": str(obj.get("starter") or merged.get("starter") or ""),
-                    "summary": str(obj.get("summary") or merged.get("summary") or ""),
-                    "instruction": str(obj.get("instruction") or merged.get("instruction") or ""),
-                    "custom": bool(obj.get("custom", aid not in by_id)),
-                    "file": fp,
-                })
-                by_id[aid] = merged
-                if aid not in order:
-                    order.append(aid)
+                raw = json.load(open(fp, encoding="utf-8"))
             except Exception:
                 continue
+            if not isinstance(raw, dict):
+                continue
+            rid = re.sub(r"[^a-z0-9_-]", "", str(raw.get("id") or os.path.splitext(fn)[0]).strip().lower())
+            if not rid:
+                continue
+            base = dict(by_id.get(rid) or {})
+            base.update({
+                "id": rid,
+                "name": str(raw.get("name") or base.get("name") or rid.replace("_", " ").title()),
+                "category": str(raw.get("category") or base.get("category") or "Custom"),
+                "access": str(raw.get("access") or base.get("access") or ("Read-Only" if raw.get("read_only") else "Write + Tools")),
+                "read_only": bool(raw.get("read_only", base.get("read_only", False))),
+                "cross_folder": bool(raw.get("cross_folder", base.get("cross_folder", True))),
+                "starter": str(raw.get("starter") or base.get("starter") or f"Work as {raw.get('name') or rid}: "),
+                "summary": str(raw.get("summary") or base.get("summary") or ""),
+                "instruction": str(raw.get("instruction") or base.get("instruction") or ""),
+                "custom": bool(raw.get("custom", rid not in by_id)),
+                "file": fp,
+            })
+            by_id[rid] = base
+            if rid not in order:
+                order.append(rid)
+
     return [by_id[k] for k in order if k in by_id]
 
 
-def load_agent_roles_dict(target_dir=None):
-    """Return {id: spec} mapping compatible with agent.AGENT_ROLES."""
-    return {sp["id"]: sp for sp in list_all_specs(target_dir=target_dir)}
+def load_agent_roles_dict(target_dir=None, sync=False):
+    specs = list_all_specs(target_dir=target_dir, sync=sync)
+    return {
+        s["id"]: (
+            bool(s.get("read_only", False)),
+            str(s.get("instruction") or s.get("summary") or ""),
+        )
+        for s in specs
+    }

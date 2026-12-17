@@ -1,23 +1,23 @@
-# FondPeace Agent v1.0.0
+# FondPeace v1.2.0
 
-AI coding workspace, 10-role autonomous multi-agent system, local/cloud Model Hub, and interactive diff review extension for **FondPeace Studio**, **VSCodium**, and **VS Code**.
+AI coding workspace, 20-role autonomous multi-agent system (including Engineering Manager, Manager's Assistant, GitHub & AGENTS.md Non-Duplicate Scout, Cross-Folder Navigator, Web Scraper, UI Designer, DevOps, SQL, Performance & Self-Improver), LM Studio/Ollama Model Hub, Global History, Rich Markdown, and interactive diff review for **FondPeace Studio**, **VSCodium**, and **VS Code**.
 
 ## Included Agent Architecture
 
-- **10 Specialist Agents:** `Coder`, `Architect (RO)`, `Debugger`, `Refactorer`, `Tester`, `Reviewer (RO)`, `Security Auditor (RO)`, `Researcher (RO)`, `Planner (RO)`, and `Self-Improver` (approval-gated `.fondpeace/rules.md` tuning with protected extension source lock).
-- **3 Execution Modes:** `Agent` (autonomous tools + diff approvals), `Plan` (read-only exploration + roadmap), and `Ask` (streaming Q&A + Smart Apply Diff).
-- **Multi-Agent Orchestration:** `/team` 4-stage sequential pipeline (`Architect -> Coder -> Reviewer -> Tester`), synchronous subagent `delegate`, and parallel git worktree agents (`spawn_agents`).
-- **Workspace Context & Editing:** `@codebase` semantic index (Ollama embeddings / BM25), `@docs`, `@web`, `@diff`, `@problems`, `@git`, `@terminal`, screenshot UI-to-code, `Ctrl+K` inline edit, `Tab` ghost-text autocomplete & Next-Edit jump prediction (`Ctrl+Alt+Right`), Composer hunk review, and Isolated Shadow Verification.
-- **Local Model Hub (`Ctrl+Shift+M`):** Hugging Face GGUF search with device RAM/VRAM fit filtering plus Ollama and LM Studio model controls.
-- **Safety & Privacy:** `SecretStorage` API keys, per-edit git-independent checkpoints with 1-click Undo, risky terminal command blocklists, and Restricted Mode read-only enforcement.
+- **20 Specialist Agents (Synced in `~/Desktop/FondPeace/`):** `Manager (Coordinator)`, `Manager's Assistant`, `GitHub & Repo Scout`, `Coder`, `Cross-Folder Navigator`, `Web Scraper`, `Architect (RO)`, `Debugger`, `Refactorer`, `UI / Frontend Designer`, `Tester`, `Reviewer (RO)`, `Security Auditor (RO)`, `DevOps & CI Engineer`, `Database & SQL Specialist`, `Performance Optimizer`, `Researcher (RO)`, `Planner (RO)`, `Docs & Technical Writer`, and `Self-Improver`.
+- **GitHub & `AGENTS.md` Autonomous Scout (`Scout` Tab):** Scans public GitHub repositories via API for `AGENTS.md`, `SKILL.md`, `mcp.json`, CI workflows, and `.env.example` schemas (masking any accidental tokens), deduplicates automatically, and reports exact workspace integration candidates (`github_scout` action + optional 30-min background watcher).
+- **Local Access Modes & Safety:** `local-read-auto` (default) lets local read/find/list/search tools inspect non-secret files seamlessly across local folders while keeping Windows OS/credential directories (`.ssh`, `.aws`, `.gnupg`, `.env*`, browser profiles) strictly blocked and forcing explicit manual approval for deletes and risky terminal commands.
+- **3 Execution Modes + Quick Hub (`Ctrl+L` / Status Bar `FondPeace`):** `Agent`, `Plan` (read-only), and `Ask` + top-right AI Sparkle button & Status Bar Quick Hub.
+- **Local Model Hub (`Ctrl+Shift+M`):** Hugging Face GGUF discover & RAM/VRAM fit check, Model Card README + quantizations table, `mmproj` filtering/bundling, and LM Studio / Ollama local load & pull.
 
-## Shortcuts
+## Shortcuts & Quick Access
 
-- `Ctrl+L` — Open / focus Chat Sidebar
+- `Ctrl+L` — Open / focus FondPeace sidebar
 - `Ctrl+I` — Open full-tab Agent Workspace
 - `Ctrl+Shift+M` — Open Model Hub
 - `Ctrl+K` — Inline Edit with diff preview
 - `Ctrl+Alt+S` — Keyboard Cheat Sheet
+- Click **`FondPeace`** in bottom Status Bar (or Rocket button) — FondPeace Quick Hub menu
 
 ## Build & Package Standalone `.vsix`
 

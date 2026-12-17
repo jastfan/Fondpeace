@@ -51,7 +51,7 @@ export class StatusBarManager implements vscode.Disposable {
     this.approvalItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 102);
     this.tokenItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
 
-    this.healthItem.command = "fondpeace.openAgentWorkspace";
+    this.healthItem.command = "fondpeace.openQuickMenu";
     this.modelItem.command = "fondpeace.selectModelQuick";
     this.modeItem.command = "fondpeace.selectModeQuick";
     this.approvalItem.command = "fondpeace.toggleApprovalMode";
@@ -84,7 +84,7 @@ export class StatusBarManager implements vscode.Disposable {
     const s = this.snap;
     if (s.sidecarStatus === "ready" && s.port) {
       this.healthItem.text = `$(sparkle) FondPeace :${s.port}`;
-      this.healthItem.tooltip = `FondPeace Sidecar Online (127.0.0.1:${s.port}, pid ${s.pid ?? "?"}) — Click to open Agent Workspace (Ctrl+I)`;
+      this.healthItem.tooltip = `FondPeace Online (127.0.0.1:${s.port}, pid ${s.pid ?? "?"}) — Click for FondPeace Quick Hub`;
       this.healthItem.backgroundColor = undefined;
     } else if (s.sidecarStatus === "starting") {
       this.healthItem.text = "$(sync~spin) FondPeace";

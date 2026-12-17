@@ -361,4 +361,37 @@ def generate_suggestions(log_dir, workspace_root=None, history_entries=None):
     if s3:
         out.append(s3)
 
+    try:
+        import github_scout
+        discs = [d for d in (github_scout.load_state().get("discoveries") or []) if d.get("status") != "dismissed"][:6]
+        if discs:
+            scout_lines = [
+                "# GitHub Scout Ecosystem Insights & Adoption Candidates",
+                "",
+                "Non-duplicate findings from public repos (`AGENTS.md`, configs, `.env.example` schemas, MCP & workflows):",
+                "",
+            ]
+            for d in discs:
+                scout_lines.append(f"## {d.get('repo')} (★{d.get('stars', 0)})")
+                if d.get("key_files"):
+                    scout_lines.append(f"- Key files: `{', '.join(d['key_files'])}`")
+                if d.get("env_vars"):
+                    scout_lines.append(f"- Config schema keys: `{', '.join(d['env_vars'][:10])}`")
+                for w in (d.get("where_to_use") or []):
+                    scout_lines.append(f"- Fit: {w}")
+                scout_lines.append("")
+            s4 = _build_suggestion(
+                "sug-scout-insights",
+                "scout_insights",
+                "Sync GitHub Scout insights into .fondpeace/scout-insights.md",
+                f"Synthesized {len(discs)} non-duplicate GitHub Scout repository insight(s) for workspace adoption.",
+                ".fondpeace/scout-insights.md",
+                "\n".join(scout_lines),
+                workspace_root,
+            )
+            if s4:
+                out.append(s4)
+    except Exception:
+        pass
+
     return {"metrics": m, "suggestions": out}
