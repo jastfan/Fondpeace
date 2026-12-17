@@ -21,7 +21,8 @@ def resolve_extension_root(self_dir, env=None):
         pkg = os.path.join(cand, "package.json")
         if os.path.isfile(pkg):
             try:
-                data = json.loads(open(pkg, encoding="utf-8", errors="replace").read())
+                with open(pkg, encoding="utf-8", errors="replace") as pf:
+                    data = json.loads(pf.read())
                 pkg_name = str(data.get("name") or "").lower()
                 if "fondpeace" in pkg_name or "hellogemini" in pkg_name:
                     return os.path.realpath(cand)

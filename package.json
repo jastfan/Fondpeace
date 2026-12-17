@@ -8,11 +8,11 @@
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jastfan/hellogemini-agent.git"
+    "url": "https://github.com/jastfan/Fondpeace.git"
   },
-  "homepage": "https://github.com/jastfan/hellogemini-agent#readme",
+  "homepage": "https://github.com/jastfan/Fondpeace#readme",
   "bugs": {
-    "url": "https://github.com/jastfan/hellogemini-agent/issues"
+    "url": "https://github.com/jastfan/Fondpeace/issues"
   },
   "keywords": [
     "fondpeace",

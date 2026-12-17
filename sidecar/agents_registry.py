@@ -602,11 +602,6 @@ def list_all_specs(target_dir=None, sync=True):
 
 
 def load_agent_roles_dict(target_dir=None, sync=False):
+    """Return ordered mapping of role_id -> full specialist spec dict for agent/orchestrator/web."""
     specs = list_all_specs(target_dir=target_dir, sync=sync)
-    return {
-        s["id"]: (
-            bool(s.get("read_only", False)),
-            str(s.get("instruction") or s.get("summary") or ""),
-        )
-        for s in specs
-    }
+    return {s["id"]: dict(s) for s in specs}

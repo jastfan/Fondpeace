@@ -12,7 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA = "FondPeace-GitHubScout/1.2 (+https://github.com/jastfan/hellogemini-agent)"
+UA = "FondPeace-GitHubScout/1.2 (+https://github.com/jastfan/Fondpeace)"
 
 TARGET_PATTERNS = (
     "agents.md",
@@ -124,7 +124,8 @@ def load_state():
         st = _default_state()
         if os.path.isfile(fp):
             try:
-                raw = json.load(open(fp, encoding="utf-8"))
+                with open(fp, encoding="utf-8") as sf:
+                    raw = json.load(sf)
                 if isinstance(raw, dict):
                     if isinstance(raw.get("config"), dict):
                         st["config"].update(raw["config"])

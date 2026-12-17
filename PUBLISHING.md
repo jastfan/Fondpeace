@@ -13,7 +13,7 @@
 | --- | --- | --- | --- |
 | **Cline / Continue** | Extension-first (runs inside VS Code, Cursor, Windsurf, VSCodium, FondPeace Studio) | Dedicated extension repo (`cline/cline`, `continuedev/continue`) | Publishes `.vsix` to **both** VS Marketplace (`VSCE_PAT`) and Open VSX (`OVSX_PAT`) |
 | **Cursor / Windsurf** | Full AI IDE fork of VS Code + bundled AI capabilities | Private/dedicated IDE repo + release binaries | Points IDE search to **Open VSX** (MS ToU forbids forks using MS Marketplace directly) and distributes desktop installers via Releases + auto-updater |
-| **FondPeace (Recommended)** | **2 Clean Repositories** (Hybrid Best-of-Both) | 1. **`fondpeace`** (Extension + Sidecar + Desktop `.py` Agents)<br>2. **`fondpeace-studio`** (Full AI IDE Binaries & Windows/Mac/Linux Installers) | Publishes `fondpeace-agent-*.vsix` to **both** VS Marketplace & Open VSX AND ships pre-bundled in **`fondpeace-studio`** Releases |
+| **FondPeace (Current Setup)** | **2 Clean Repositories** | 1. **`jastfan/Fondpeace`** (Extension + Sidecar + Desktop `.py` Agents)<br>2. **`jastfan/Fondpeace-studio`** (Full AI IDE Binaries & Windows/Mac/Linux Installers) | Publishes `fondpeace-agent-*.vsix` to **both** VS Marketplace & Open VSX AND bundles cleanly in **`Fondpeace-studio`** Releases |
 
 ---
 
@@ -27,21 +27,22 @@
 
 ### Manual Steps You Control (Account / Secret / Repo Renaming)
 
-1. **Create Publisher & Personal Access Tokens (once per account):**
-   - **Visual Studio Marketplace (`VSCE_PAT`):**
-     1. Visit [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) -> Create Publisher ID **`fondpeace`**.
-     2. Generate an Azure DevOps PAT (Organization: **All accessible organizations**, Scope: **Marketplace -> Manage**).
-   - **Open VSX (`OVSX_PAT`):**
-     1. Visit [open-vsx.org](https://open-vsx.org/) -> Sign in with GitHub -> Create Namespace **`fondpeace`** -> Generate Access Token.
-2. **Add Secrets to GitHub Actions:**
-   - In GitHub Repo -> **Settings -> Secrets and variables -> Actions -> New repository secret**:
+1. **Repo Visibility Before Public Launch:**
+   - Currently `jastfan/Fondpeace-studio` is **Public**, while `jastfan/Fondpeace` is **Private**.
+   - Keep `jastfan/Fondpeace` **Private** while iterating privately, OR switch it to **Public** before Marketplace submission so public Marketplace homepage/issues links work and GitHub Actions gets unlimited free CI minutes.
+2. **Create Publisher & Personal Access Tokens (Which Account to Use?):**
+   - **Open VSX (`OVSX_PAT`):** Sign in at [open-vsx.org](https://open-vsx.org/) directly using **your exact `jastfan` GitHub account** (`Continue with GitHub`) -> Create Namespace **`fondpeace`** -> Settings -> Access Tokens -> Generate Token.
+   - **Visual Studio Marketplace (`VSCE_PAT`):** Open [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) using your **Microsoft account** (use the same Gmail / personal email or create a Microsoft login tied to your GitHub Gmail — **avoid school/college work emails** that expire!). Create Publisher ID **`fondpeace`**, then go to Azure DevOps -> User Settings -> Personal Access Tokens -> Organization: **All accessible organizations** -> Scope: **Marketplace -> Manage**.
+3. **Add Secrets to GitHub Actions (`jastfan/Fondpeace`):**
+   - Open `https://github.com/jastfan/Fondpeace/settings/secrets/actions` -> **New repository secret**:
      - `VSCE_PAT`
      - `OVSX_PAT`
-3. **Optional Clean Repo Naming (Run Once When Ready):**
-   - Extension repo: `gh repo rename fondpeace --repo jastfan/hellogemini-agent --yes`
-   - Studio IDE repo: `gh repo rename fondpeace-studio --repo jastfan/vscodium --yes`
-   - After renaming on GitHub, update `"repository"`, `"homepage"`, and `"bugs"` in `package.json` to `jastfan/fondpeace`.
-4. **Local Side-Load Test in Standard VS Code Right Now (Zero Marketplace Wait):**
+4. **Release & Publish to Both Marketplaces in One Tag:**
+   ```bash
+   git tag v1.2.1
+   git push origin v1.2.1
+   ```
+5. **Local Side-Load Test in Standard VS Code Right Now (Zero Marketplace Wait):**
    ```powershell
    code --install-extension C:\dev\fondpeace-agent-1.2.0.vsix --force
    ```

@@ -279,10 +279,17 @@ def execute_agent(
         raise RuntimeError(sidecar_or_err)
 
     g_mod.setup()
-    agent_mod.AGENT_ROLES[role_id] = (
-        bool(spec.get("read_only", False)),
-        str(spec.get("instruction") or spec.get("summary") or ""),
-    )
+    agent_mod.AGENT_ROLES[role_id] = {
+        "id": role_id,
+        "name": str(spec.get("name") or role_id.replace("_", " ").title()),
+        "category": str(spec.get("category") or "Custom"),
+        "access": str(spec.get("access") or ("Read-Only" if spec.get("read_only") else "Write + Tools")),
+        "read_only": bool(spec.get("read_only", False)),
+        "cross_folder": bool(spec.get("cross_folder", True)),
+        "starter": str(spec.get("starter") or ""),
+        "summary": str(spec.get("summary") or ""),
+        "instruction": str(spec.get("instruction") or spec.get("summary") or ""),
+    }
 
     state = {
         "auto_writes": bool(auto_writes) and not bool(spec.get("read_only", False)),
