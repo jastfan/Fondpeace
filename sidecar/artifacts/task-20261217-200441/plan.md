@@ -1,3 +1,0 @@
-# Task Plan
-
-Goal: lkjlkjljk

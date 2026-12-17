@@ -12,3 +12,5 @@ __pycache__/
 .ai_backup/
 .agent_logs/
 .vscode-test/
+sidecar/artifacts/
+artifacts/

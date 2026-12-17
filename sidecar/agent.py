@@ -437,7 +437,8 @@ def load_allowed_folders():
     out = [agents_registry.DESKTOP_AGENTS_DIR] if os.path.isdir(agents_registry.DESKTOP_AGENTS_DIR) else []
     if os.path.isfile(ALLOWED_FOLDERS_FILE):
         try:
-            raw = json.load(open(ALLOWED_FOLDERS_FILE, encoding="utf-8"))
+            with open(ALLOWED_FOLDERS_FILE, encoding="utf-8") as af:
+                raw = json.load(af)
             if isinstance(raw, list):
                 for item in raw:
                     ap = os.path.realpath(str(item or "").strip())
@@ -460,7 +461,8 @@ def save_allowed_folder(folder_path):
     cur = []
     if os.path.isfile(ALLOWED_FOLDERS_FILE):
         try:
-            raw = json.load(open(ALLOWED_FOLDERS_FILE, encoding="utf-8"))
+            with open(ALLOWED_FOLDERS_FILE, encoding="utf-8") as af:
+                raw = json.load(af)
             if isinstance(raw, list):
                 cur = [os.path.realpath(str(x)) for x in raw if x]
         except Exception:
