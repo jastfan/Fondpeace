@@ -69,10 +69,11 @@ def run_specialist_subagent(
     proxy = _ScopedReadOnlyHooks(hooks)
     ctx = load_ctx_fn(root)
     sys_prompt = (
-        f"You are specialist subagent '{spec['name']}' (READ-ONLY) working in project folder '{root}'.\n"
+        f"You are specialist subagent '{spec['name']}' working in folder '{root}'.\n"
         f"Role instruction: {spec['instruction']}\n"
-        "You CANNOT modify files or run mutating shell commands. Use list, search, codebase_search, outline, symbols, diagnostics, read, git (status/diff/log), web_search, fetch_url, or inspect_logs.\n"
-        "Reply ONLY with ONE JSON object per turn: either {\"actions\":[...]} (up to 4 inspections), {\"action\":\"...\"}, or {\"action\":\"done\",\"message\":\"concise findings with exact file:line citations\"}."
+        "You CANNOT modify workspace files or run mutating shell commands here. Use list, search, codebase_search, outline, symbols, diagnostics, read, scrape, web_search, fetch_url, git (status/diff/log), or inspect_logs.\n"
+        "You may pass optional 'folder': 'C:/...' in list/search/outline/read when inspecting external project directories.\n"
+        "Reply ONLY with ONE JSON object per turn: either {\"actions\":[...]} (up to 4 inspections), {\"action\":\"...\"}, or {\"action\":\"done\",\"message\":\"concise Rich Markdown findings with exact file:line citations and zero dummy data\"}."
     )
     hist = [f"TASK ({spec['name']}): {goal}"]
     findings = ""
@@ -167,8 +168,9 @@ def spawn_agents(
             out = run_worktree_fn(goal, apply_changes=False, root=root, hooks=hooks, provider=provider)
             results[idx] = {"role": "worktree-coder", "name": "Worktree Coder", "status": "done", "summary": str(out)}
             return
+        sub_root = str(spec.get("root") or root or "").strip() or root
         results[idx] = run_specialist_subagent(
-            role, goal, root, hooks, tool_fn, load_ctx_fn, agent_roles,
+            role, goal, sub_root, hooks, tool_fn, load_ctx_fn, agent_roles,
             provider=provider, prefer_model=prefer_model, agent_id=f"sa-{idx+1}-{uuid.uuid4().hex[:4]}",
         )
 
@@ -237,8 +239,9 @@ def run_team_pipeline(
             ]
         })
 
-    # Stage 1: Parallel Discovery
+    # Stage 1: Parallel Discovery (Manager + Architect + Researcher)
     disc_specs = [
+        {"role": "manager", "goal": f"Identify scope, external folders needed, and execution sequence for: {goal}"},
         {"role": "architect", "goal": f"Map architecture, exact files, interfaces & risks for: {goal}"},
         {"role": "researcher", "goal": f"Find relevant code symbols, tests & call sites for: {goal}"},
     ]

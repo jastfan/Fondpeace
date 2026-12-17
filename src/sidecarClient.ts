@@ -31,8 +31,12 @@ export function readFeatureFlags(): Record<string, boolean> {
 export interface AgentRoleInfo {
   id: string;
   name: string;
+  category?: string;
+  access?: string;
   read_only: boolean;
+  cross_folder?: boolean;
   summary: string;
+  starter?: string;
 }
 
 export interface TokenUsageSummary {
@@ -52,6 +56,8 @@ export interface SidecarHealth {
   running?: boolean;
   providers?: ProviderStatus[];
   roles?: AgentRoleInfo[];
+  agents_dir?: string;
+  allowed_folders?: string[];
   settings?: Record<string, unknown>;
   usage?: Record<string, unknown>;
   token_usage?: TokenUsageSummary;

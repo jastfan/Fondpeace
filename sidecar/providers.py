@@ -271,7 +271,7 @@ def _filter_chat_models(ids, embed_ids=None):
     chat_ids = [
         mid for mid in (ids or [])
         if mid not in embed_set
-        and not any(tok in str(mid).lower() for tok in ("embed", "bge-", "e5-", "nomic-embed", "mxbai-embed"))
+        and not any(tok in str(mid).lower() for tok in ("embed", "bge-", "e5-", "nomic-embed", "mxbai-embed", "mmproj"))
     ]
     return chat_ids or list(ids or [])
 

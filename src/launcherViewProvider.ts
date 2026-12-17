@@ -11,23 +11,46 @@ export interface LauncherState {
   trusted: boolean;
   inlineCompletions: boolean;
   nativeTools: boolean;
+  agentsDir?: string;
+  roles?: Array<{ id: string; name: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }>;
 }
 
 interface AgentRosterCard {
   id: string;
   name: string;
-  access: "Write + Tools" | "Read-Only" | "Rules Only";
+  access: string;
   desc: string;
   starter: string;
 }
 
 const ROSTER: AgentRosterCard[] = [
   {
+    id: "manager",
+    name: "Manager (Coordinator)",
+    access: "Orchestrate + Multi-Folder",
+    desc: "Sees everything first: plans phases, delegates specialists, manages external folder access & verifies output.",
+    starter: "Analyze what needs to be done, coordinate the right specialists, and deliver ",
+  },
+  {
     id: "coder",
     name: "Coder",
     access: "Write + Tools",
     desc: "Reads files, applies minimal diffs, runs syntax checks & tests.",
     starter: "Implement ",
+  },
+  {
+    id: "cross_folder",
+    name: "Cross-Folder Navigator",
+    access: "Multi-Folder Access",
+    desc: "Accesses & compares files/data across external local folders outside this workspace.",
+    starter: "Inspect and pull data from external folder: ",
+  },
+  {
+    id: "scraper",
+    name: "Web Scraper",
+    access: "Scrape + Tools",
+    desc: "Extracts structured tables, links, headings, JSON-LD & multi-page crawls cleanly.",
+    starter: "Scrape structured data and links from ",
   },
   {
     id: "architect",
@@ -84,6 +107,13 @@ const ROSTER: AgentRosterCard[] = [
     access: "Read-Only",
     desc: "Builds an inspect-first Markdown implementation roadmap before edits.",
     starter: "Create a step-by-step implementation plan for ",
+  },
+  {
+    id: "docs",
+    name: "Docs & Reporter",
+    access: "Write + Tools",
+    desc: "Writes accurate docs, API references & Markdown reports grounded in source.",
+    starter: "Document accurately based on real code: ",
   },
   {
     id: "improver",
@@ -147,9 +177,19 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
     const statusClass =
       st.sidecarStatus === "ready" ? "ok" : st.sidecarStatus === "starting" ? "warn" : "err";
 
-    const roleHtml = ROSTER.map((r) => {
+    const rosterList: AgentRosterCard[] = Array.isArray(st.roles) && st.roles.length
+      ? st.roles.map((r) => ({
+          id: r.id,
+          name: r.name,
+          access: r.access || (r.read_only ? "Read-Only" : "Write + Tools"),
+          desc: r.summary || "",
+          starter: r.starter || `Work as ${r.name}: `,
+        }))
+      : ROSTER;
+
+    const roleHtml = rosterList.map((r) => {
       const isCur = st.role === r.id;
-      const badgeCls = r.access === "Write + Tools" ? "b-write" : r.access === "Rules Only" ? "b-rule" : "b-ro";
+      const badgeCls = r.access === "Rules Only" ? "b-rule" : r.access === "Read-Only" ? "b-ro" : "b-write";
       return `<button class="role-card ${isCur ? "active" : ""}" data-act="launchRole" data-role="${esc(r.id)}" data-starter="${esc(r.starter)}" title="Switch to ${esc(r.name)} & open Chat">
         <div class="role-head">
           <span class="role-name">${esc(r.name)}</span>
@@ -245,7 +285,7 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
     </div>
   </div>
 
-  <div class="sec-title"><span>Quick Launch</span><span>10 Agents · 3 Modes</span></div>
+  <div id="fp-quick-title" class="sec-title"><span>Quick Launch</span><span id="fp-quick-count">${rosterList.length} Agents · Global History</span></div>
   <div class="actions-grid">
     <button class="act-btn primary" data-act="openChat">
       <span>Open AI Chat Panel</span>
@@ -267,14 +307,18 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
       <span>Control Center</span>
       <small>Flags &amp; Themes</small>
     </button>
+    <button class="act-btn" data-act="openAgentsFolder" style="grid-column: span 2;">
+      <span>Open Desktop "Fondpeace Agent" Folder</span>
+      <small id="fp-agents-dir-lbl">${esc(st.agentsDir || "~/Desktop/Fondpeace Agent")} (Editable Local Agents)</small>
+    </button>
     <button class="act-btn" data-act="openExtensionListing" style="grid-column: span 2;">
       <span>Manage / Enable in Extensions</span>
-      <small>Opens @builtin fondpeace (Built-in &amp; .vsix)</small>
+      <small>Opens Built-in fondpeace (@builtin fondpeace)</small>
     </button>
   </div>
 
-  <div class="sec-title"><span>10 Specialist Agents</span><span>Click to launch</span></div>
-  <div class="roster-list">${roleHtml}</div>
+  <div id="fp-roster-title" class="sec-title"><span>${rosterList.length} Specialist Agents</span><span>Saved on Desktop</span></div>
+  <div id="fp-roster-list" class="roster-list">${roleHtml}</div>
 
   <div class="tip-box">
     <strong>Modes &amp; Orchestration:</strong><br/>
@@ -286,19 +330,28 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
 
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
-  document.querySelectorAll('[data-act]').forEach(el => el.addEventListener('click', () => {
+  function escHtml(v) {
+    return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  document.body.addEventListener('click', (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!el) return;
     vscode.postMessage({
       action: el.getAttribute('data-act'),
       role: el.getAttribute('data-role') || '',
       starter: el.getAttribute('data-starter') || ''
     });
-  }));
+  });
   window.addEventListener('message', (ev) => {
     const msg = ev.data;
     if (!msg || msg.type !== 'updateState' || !msg.state) return;
     const s = msg.state;
     const pill = document.getElementById('fp-status-pill');
     const sub = document.getElementById('fp-hero-sub');
+    const qCnt = document.getElementById('fp-quick-count');
+    const dirLbl = document.getElementById('fp-agents-dir-lbl');
+    const rTitle = document.getElementById('fp-roster-title');
+    const rList = document.getElementById('fp-roster-list');
     if (pill) {
       pill.textContent = s.sidecarStatus === 'ready' && s.port
         ? ('Online :' + s.port)
@@ -307,6 +360,22 @@ export class LauncherViewProvider implements vscode.WebviewViewProvider {
     }
     if (sub) {
       sub.textContent = (s.provider || 'lmstudio') + ' · ' + (s.model || 'auto') + ' · ' + (s.trusted ? 'Trusted' : 'Restricted');
+    }
+    if (dirLbl && s.agentsDir) {
+      dirLbl.textContent = s.agentsDir + ' (Editable Local Agents)';
+    }
+    if (rList && Array.isArray(s.roles) && s.roles.length) {
+      if (qCnt) qCnt.textContent = s.roles.length + ' Agents · Global History';
+      if (rTitle) rTitle.innerHTML = '<span>' + s.roles.length + ' Specialist Agents</span><span>Saved on Desktop</span>';
+      rList.innerHTML = s.roles.map((r) => {
+        const acc = r.access || (r.read_only ? 'Read-Only' : 'Write + Tools');
+        const cls = acc === 'Rules Only' ? 'b-rule' : (acc === 'Read-Only' ? 'b-ro' : 'b-write');
+        const act = r.id === s.role ? ' active' : '';
+        const starter = r.starter || ('Work as ' + (r.name || r.id) + ': ');
+        return '<button class="role-card' + act + '" data-act="launchRole" data-role="' + escHtml(r.id) + '" data-starter="' + escHtml(starter) + '" title="Switch to ' + escHtml(r.name || r.id) + ' & open Chat">' +
+          '<div class="role-head"><span class="role-name">' + escHtml(r.name || r.id) + '</span><span class="badge ' + cls + '">' + escHtml(acc) + '</span></div>' +
+          '<div class="role-desc">' + escHtml(r.summary || '') + '</div></button>';
+      }).join('');
     }
     document.querySelectorAll('[data-act="launchRole"]').forEach(btn => {
       const r = btn.getAttribute('data-role');

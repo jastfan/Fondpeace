@@ -6,6 +6,7 @@ Usage:
     python agent.py workspace --auto -q "task"   # one-shot automated run
 """
 import ast, atexit, base64, collections, concurrent.futures, difflib, json, mimetypes, os, re, shutil, sqlite3, subprocess, sys, tempfile, threading, time
+import agents_registry
 import browser_agent
 import composer_shadow
 import gemini as g
@@ -39,7 +40,7 @@ def is_protected_source_path(full_path):
 READ_ONLY_ACTIONS = {
     "plan", "list", "search", "outline", "read", "diagnostics", "symbols",
     "list_bg", "logs_bg", "mcp_list", "inspect_image", "inspect_logs",
-    "web_search", "fetch_url", "codebase_search", "task_steps", "ask_user", "delegate",
+    "web_search", "fetch_url", "scrape", "codebase_search", "task_steps", "ask_user", "delegate",
 }
 GIT_READ_ONLY_SUBCMDS = {"status", "diff", "log", "show", "branch"}
 
@@ -78,84 +79,32 @@ MENTION_FILE_MAX_CHARS = 8000
 MENTION_TOTAL_MAX_CHARS = 24000
 ACTIVE_CONTEXT_MAX_CHARS = 10000
 
-AGENT_ROLES = {
-    "coder": {
-        "id": "coder",
-        "name": "Coder",
-        "read_only": False,
-        "summary": "Autonomous coder: reads files, applies minimal diffs, runs tests",
-        "instruction": "Focus on implementing requested changes cleanly with minimal diffs and verifying syntax/tests.",
-    },
-    "architect": {
-        "id": "architect",
-        "name": "Architect",
-        "read_only": True,
-        "summary": "Read-only system architect: designs APIs, module boundaries & clean patterns",
-        "instruction": "Read-only architecture mode: inspect project layout, symbols, and data flow; design scalable module boundaries, interfaces, and migration plans with file:line citations.",
-    },
-    "debugger": {
-        "id": "debugger",
-        "name": "Debugger",
-        "read_only": False,
-        "summary": "Diagnostics & bug fixer: inspects errors, traces root cause, patches & re-tests",
-        "instruction": "Start by checking 'diagnostics', relevant code, and tests to find the exact root cause before making a minimal fix and re-verifying.",
-    },
-    "refactorer": {
-        "id": "refactorer",
-        "name": "Refactorer",
-        "read_only": False,
-        "summary": "Clean-code refactor specialist: removes duplication, extracts helpers & improves types",
-        "instruction": "Refactor cleanly without changing external behavior: eliminate duplicate logic, extract focused helpers, tighten types, and re-verify syntax/tests after edits.",
-    },
-    "tester": {
-        "id": "tester",
-        "name": "Tester",
-        "read_only": False,
-        "summary": "Test engineer: writes targeted unit/integration tests and runs them",
-        "instruction": "Inspect existing tests and target modules, add focused test cases covering edge cases, and execute test commands to verify pass/fail.",
-    },
-    "reviewer": {
-        "id": "reviewer",
-        "name": "Reviewer",
-        "read_only": True,
-        "summary": "Read-only code & security reviewer: audits diffs, diagnostics, bugs & edge cases",
-        "instruction": "Read-only review mode: inspect 'git' diff/status, 'diagnostics', and source carefully; report concrete bugs, regressions, security risks, and missing tests with file:line citations.",
-    },
-    "security": {
-        "id": "security",
-        "name": "Security Auditor",
-        "read_only": True,
-        "summary": "Read-only security specialist: checks secrets, injection, path/command safety & auth",
-        "instruction": "Read-only security audit mode: scan for leaked keys, unsanitized shell/SQL/HTML/path inputs, missing approval guards, and permission bypasses with exact file:line citations.",
-    },
-    "researcher": {
-        "id": "researcher",
-        "name": "Researcher",
-        "read_only": True,
-        "summary": "Read-only codebase explorer: maps symbols, architecture & call sites",
-        "instruction": "Read-only research mode: use 'symbols', 'outline', 'search', 'list', and 'read' to trace how components work and answer with exact file:line citations.",
-    },
-    "planner": {
-        "id": "planner",
-        "name": "Planner",
-        "read_only": True,
-        "summary": "Read-only planner: produces structured step-by-step plans before editing",
-        "instruction": "Read-only planning mode: inspect key files first, then emit a 'plan' action and a structured Markdown implementation roadmap.",
-    },
-    "improver": {
-        "id": "improver",
-        "name": "Self-Improver",
-        "read_only": False,
-        "summary": "Safe meta-agent: analyzes .agent_logs failures/retries & proposes approval-only .fondpeace/*.md rules/prompts/tips (source locked)",
-        "instruction": "Safe Self-Improver mode: start with 'inspect_logs' to audit success rates, retries, loop-guard hits, and failure patterns from .agent_logs, plus 'read' on existing .fondpeace/ files. ONLY propose safe improvements inside '.fondpeace/rules.md', '.fondpeace/prompts.md', or '.fondpeace/model-tips.md' using write/edit (every proposal opens a manual Diff Approval Card and can be undone). Extension and sidecar source code is strictly read-only.",
-    },
-}
+AGENT_ROLES = agents_registry.load_agent_roles_dict()
+
+
+def get_agent_roles(sync=False):
+    global AGENT_ROLES
+    if sync:
+        agents_registry.sync_desktop_agents()
+    AGENT_ROLES = agents_registry.load_agent_roles_dict()
+    return AGENT_ROLES
 
 
 def list_agent_roles():
+    roles = get_agent_roles()
     return [
-        {"id": r["id"], "name": r["name"], "read_only": r["read_only"], "summary": r["summary"]}
-        for r in AGENT_ROLES.values()
+        {
+            "id": r["id"],
+            "name": r["name"],
+            "category": r.get("category", "General"),
+            "access": r.get("access", "Read-Only" if r.get("read_only") else "Write + Tools"),
+            "read_only": bool(r.get("read_only")),
+            "cross_folder": bool(r.get("cross_folder")),
+            "starter": r.get("starter", ""),
+            "summary": r.get("summary", ""),
+            "file": r.get("file", ""),
+        }
+        for r in roles.values()
     ]
 BLOCKED_RISKY_PATTERNS = (
     r"\brm\s+-[^\n]*r[^\n]*f|\brm\s+-[^\n]*f[^\n]*r",
@@ -235,12 +184,12 @@ Reply with ONE JSON object per turn. You may return:
 
 Available actions:
 - {{"action":"plan","goal":"...","steps":["1...","2..."],"files":["..."]}}
-- {{"action":"list","dir":"."}}
-- {{"action":"search","text":"...","regex":false,"path":"."}}
-- {{"action":"outline","path":"..."}}
+- {{"action":"list","dir":".","folder":""}}  (optional 'folder' accesses approved external directories)
+- {{"action":"search","text":"...","regex":false,"path":".","folder":""}}
+- {{"action":"outline","path":"...","folder":""}}
 - {{"action":"symbols","query":"..."}}
 - {{"action":"diagnostics","path":""}}  (workspace or single-file compiler/LSP errors & warnings)
-- {{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES}}}
+- {{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES},"folder":""}}
 - {{"action":"edit","path":"...","edits":[{{"find":"exact text","replace":"new text"}}]}}  (also supports line-based {{"line":1,"insert":"..."}} or {{"start_line":1,"end_line":2,"replace":"..."}})
 - {{"action":"write","path":"...","content":"full file"}}
 - {{"action":"delete","path":"..."}}
@@ -251,39 +200,46 @@ Available actions:
 - {{"action":"logs_bg","id":"bg-1","tail":60}}
 - {{"action":"stop_bg","id":"bg-1"}}
 - {{"action":"list_bg"}}
-- {{"action":"codebase_search","query":"relevant keywords or symbol"}}  (BM25 + SQLite symbol ranked search)
+- {{"action":"codebase_search","query":"relevant keywords or symbol","folder":""}}  (BM25 + SQLite symbol ranked search)
 - {{"action":"web_search","query":"...","domain":""}}  (live web docs/issues search)
 - {{"action":"fetch_url","url":"https://..."}}  (read public webpage/docs cleanly)
+- {{"action":"scrape","url":"https://...","max_pages":1,"link_filter":"","same_domain":true}}  (structured web scraper: extracts tables, links, headings, JSON-LD, meta, text)
 - {{"action":"browser","op":"goto|click|fill|text|eval|console|screenshot|close","url":"...","selector":"...","value":"...","path":"shot.png"}}
-- {{"action":"spawn_agents","agents":[{{"role":"architect|researcher|reviewer|security|tester","goal":"..."}}]}}  (parallel multi-agent team fan-out)
+- {{"action":"spawn_agents","agents":[{{"role":"architect|researcher|cross_folder|scraper|reviewer|security|tester","goal":"...","folder":""}}]}}  (parallel multi-agent team fan-out)
 - {{"action":"task_steps","steps":[{{"title":"...","status":"pending|in_progress|done|failed"}}]}}  (update live progress checklist)
 - {{"action":"ask_user","question":"...","options":["Option A","Option B"],"allow_custom":true}}  (ask clarification card)
-- {{"action":"delegate","role":"researcher|reviewer","goal":"focused read-only question"}}
+- {{"action":"delegate","role":"researcher|cross_folder|scraper|reviewer","goal":"focused question","folder":""}}
 - {{"action":"worktree","goal":"isolated coding/test experiment in git worktree","apply":false}}
 - {{"action":"screenshot","url":"http://127.0.0.1:8765/","path":"shot.png"}}
 - {{"action":"inspect_image","path":"shot.png","question":"check UI layout/errors"}}
 - {{"action":"mcp_list"}}
 - {{"action":"mcp_call","server":"...","tool":"...","args":{{}}}}
-- {{"action":"done","message":"clear final answer or conversational reply in user's language","verified":["checks run"]}}
+- {{"action":"done","message":"clear, structured Rich Markdown answer with real citations","verified":["checks run"]}}
 
 Rules:
 - If the user says hello, thanks, or chats casually, always reply using {{"action":"done","message":"..."}} with a warm, helpful response.
+- NEVER invent, mock, or fabricate dummy data, placeholder files, fake test outputs, or unverified paths — report ONLY observed facts from real tool runs.
+- Format final responses cleanly with Rich Markdown: clear ## headings, concise bullet points, **bold key points**, Markdown tables when comparing items, callouts (> [!IMPORTANT], > [!TIP], > [!WARNING]), and backticked file citations like `src/app.py:42`.
 - Batch read-only calls ("outline", "read", "search", "git") via "actions" to explore fast with fewer turns.
+- When needing files outside the active workspace folder, pass `"folder":"C:/path/..."` (or delegate to `cross_folder` / `manager`); approval prompts automatically if not already authorized.
 - Read before editing. "read" shows "  12 | code" line numbers for reference ONLY — NEVER put "12 | " prefixes in "find".
 - Prefer multi-hunk "edit" over rewriting whole files with "write".
 - Verify changes with "run" (or "start_bg" + test + "stop_bg" for servers) before replying "done".
 - Never read secrets (.env, keys) and never repeat identical failed steps."""
 
-SUBAGENT_SYSTEM = f"""You are a fast read-only specialist subagent exploring one project folder on {sys.platform}.
-You CANNOT edit files or run commands. Gather exact facts (file paths, line numbers, symbols) concisely.
+SUBAGENT_SYSTEM = f"""You are a focused specialist subagent working on {sys.platform}.
+Gather exact grounded facts (real file paths, line numbers, symbols, scraped records — ZERO fabricated or dummy content).
 Reply ONLY with ONE JSON object per turn, choosing from:
-{{"action":"list","dir":"."}}
-{{"action":"search","text":"...","regex":false,"path":"."}}
-{{"action":"outline","path":"..."}}
-{{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES}}}
+{{"action":"list","dir":".","folder":""}}
+{{"action":"search","text":"...","regex":false,"path":".","folder":""}}
+{{"action":"outline","path":"...","folder":""}}
+{{"action":"read","path":"...","start":1,"end":{READ_MAX_LINES},"folder":""}}
+{{"action":"scrape","url":"https://...","max_pages":1}}
+{{"action":"web_search","query":"..."}}
+{{"action":"fetch_url","url":"https://..."}}
 {{"action":"git","args":"status --short"}}
 {{"actions":[...]}}  (batch up to 4 read-only inspections)
-{{"action":"done","message":"concise structured findings with file:line references"}}"""
+{{"action":"done","message":"concise Rich Markdown findings with exact file:line citations"}}"""
 
 AGENT_TOOLS = [
     {"name": "plan", "description": "Create a step-by-step plan", "parameters": {"type": "object", "properties": {"goal": {"type": "string"}, "steps": {"type": "array", "items": {"type": "string"}}, "files": {"type": "array", "items": {"type": "string"}}}, "required": ["goal", "steps"]}},
@@ -306,6 +262,7 @@ AGENT_TOOLS = [
     {"name": "codebase_search", "description": "Ranked BM25 + symbol codebase search", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
     {"name": "web_search", "description": "Search public web docs and solutions", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "domain": {"type": "string"}}, "required": ["query"]}},
     {"name": "fetch_url", "description": "Fetch readable text from a public URL", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}},
+    {"name": "scrape", "description": "Scrape structured data (headings, tables, links, meta, JSON-LD, text) from one or more public URLs", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "max_pages": {"type": "integer"}, "link_filter": {"type": "string"}, "same_domain": {"type": "boolean"}}, "required": ["url"]}},
     {"name": "browser", "description": "Interactive headless Chrome/Edge DevTools QA session (goto, click, fill, text, eval, console, screenshot, close)", "parameters": {"type": "object", "properties": {"op": {"type": "string"}, "url": {"type": "string"}, "selector": {"type": "string"}, "value": {"type": "string"}, "script": {"type": "string"}, "path": {"type": "string"}}, "required": ["op"]}},
     {"name": "spawn_agents", "description": "Run up to 4 specialist subagents in parallel", "parameters": {"type": "object", "properties": {"agents": {"type": "array", "items": {"type": "object"}}}, "required": ["agents"]}},
     {"name": "task_steps", "description": "Update visible checklist steps in chat UI", "parameters": {"type": "object", "properties": {"steps": {"type": "array", "items": {"type": "object"}}}, "required": ["steps"]}},
@@ -410,14 +367,148 @@ class CliHooks(AgentHooks):
         return ans == "y"
 
 
-# ---------- Path & File Utilities ----------
+# ---------- External Folder Authorization & Safe Path Utilities ----------
+ALLOWED_FOLDERS_FILE = os.path.join(
+    os.path.join(os.path.expanduser("~"), ".fondpeace") if os.path.isdir(os.path.expanduser("~")) else STATE_DIR,
+    "allowed_folders.json",
+)
+_BLOCKED_ABS_PREFIXES = (
+    r"c:\windows",
+    r"c:\program files",
+    r"c:\program files (x86)",
+    r"c:\programdata\microsoft",
+)
+_BLOCKED_SEGMENTS = {".ssh", ".aws", ".gnupg", ".kube", "user data"}
+
+
+def _is_blocked_external_target(full_path):
+    fp = os.path.realpath(full_path)
+    low = fp.lower().replace("/", "\\")
+    for pfx in _BLOCKED_ABS_PREFIXES:
+        if low == pfx or low.startswith(pfx + "\\"):
+            return True
+    parts = [p.lower() for p in re.split(r"[\\/]+", low) if p]
+    if any(seg in _BLOCKED_SEGMENTS for seg in parts):
+        return True
+    return False
+
+
+def load_allowed_folders():
+    out = [agents_registry.DESKTOP_AGENTS_DIR] if os.path.isdir(agents_registry.DESKTOP_AGENTS_DIR) else []
+    if os.path.isfile(ALLOWED_FOLDERS_FILE):
+        try:
+            raw = json.load(open(ALLOWED_FOLDERS_FILE, encoding="utf-8"))
+            if isinstance(raw, list):
+                for item in raw:
+                    ap = os.path.realpath(str(item or "").strip())
+                    if ap and os.path.isdir(ap) and not _is_blocked_external_target(ap) and ap not in out:
+                        out.append(ap)
+        except Exception:
+            pass
+    return out
+
+
+def save_allowed_folder(folder_path):
+    raw_str = os.path.expanduser(str(folder_path or "").strip())
+    if not raw_str:
+        return False, "Folder path is required."
+    ap = os.path.realpath(raw_str)
+    if not ap or not os.path.isdir(ap):
+        return False, f"Folder not found: {folder_path}"
+    if _is_blocked_external_target(ap):
+        return False, "Blocked system or credential directory."
+    cur = []
+    if os.path.isfile(ALLOWED_FOLDERS_FILE):
+        try:
+            raw = json.load(open(ALLOWED_FOLDERS_FILE, encoding="utf-8"))
+            if isinstance(raw, list):
+                cur = [os.path.realpath(str(x)) for x in raw if x]
+        except Exception:
+            pass
+    if ap not in cur:
+        cur.append(ap)
+    os.makedirs(os.path.dirname(ALLOWED_FOLDERS_FILE), exist_ok=True)
+    with open(ALLOWED_FOLDERS_FILE, "w", encoding="utf-8") as f:
+        json.dump(cur[:30], f, indent=2, ensure_ascii=False)
+    return True, ap
+
+
+def remove_allowed_folder(folder_path):
+    raw_str = os.path.expanduser(str(folder_path or "").strip())
+    if not raw_str:
+        return False
+    ap = os.path.realpath(raw_str)
+    if not os.path.isfile(ALLOWED_FOLDERS_FILE):
+        return True
+    try:
+        raw = json.load(open(ALLOWED_FOLDERS_FILE, encoding="utf-8"))
+        nxt = [x for x in (raw if isinstance(raw, list) else []) if os.path.realpath(str(x)) != ap]
+        with open(ALLOWED_FOLDERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(nxt, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+    return True
+
+
+def resolve_action_root(folder_arg, base_root, path_arg="", session=None, hooks=None, action_label="read"):
+    """Resolve active workspace or authorize an external folder cleanly when needed."""
+    ws_real = os.path.realpath(base_root or ROOT)
+    f_str = str(folder_arg or "").strip()
+    p_str = str(path_arg or "").strip()
+
+    cand_path = ""
+    if f_str:
+        cand_path = os.path.realpath(os.path.expanduser(f_str))
+    elif p_str and (p_str.startswith("~") or os.path.isabs(p_str) or p_str.startswith("..")):
+        exp = os.path.expanduser(p_str)
+        joined = exp if os.path.isabs(exp) else os.path.join(ws_real, exp)
+        full_p = os.path.realpath(joined)
+        if full_p != ws_real and not full_p.startswith(ws_real + os.sep):
+            cand_path = full_p if os.path.isdir(full_p) else os.path.dirname(full_p)
+
+    if not cand_path or cand_path == ws_real or cand_path.startswith(ws_real + os.sep):
+        return ws_real, False
+
+    if _is_blocked_external_target(cand_path):
+        raise ValueError(f"Blocked system or sensitive directory: {cand_path}")
+
+    grant_dir = cand_path if os.path.isdir(cand_path) else os.path.dirname(cand_path)
+    if not grant_dir or not os.path.isdir(grant_dir):
+        raise ValueError(f"External folder does not exist: {cand_path}")
+
+    allowed = load_allowed_folders()
+    sess_allowed = list((session or {}).get("allowed_folders") or [])
+    is_approved = any(
+        grant_dir == a or grant_dir.startswith(a + os.sep)
+        for a in (allowed + sess_allowed)
+    )
+    if not is_approved:
+        if hooks is not None:
+            ok_grant = hooks.confirm(
+                "external_folder",
+                f"Allow cross-folder access to '{grant_dir}'?",
+                details=f"Requested {action_label} outside current workspace ({ws_real}). Approving remembers '{grant_dir}' for seamless multi-folder work.",
+                allow_all=True,
+                force_manual=True,
+                session=session,
+            )
+            if not ok_grant:
+                raise ValueError(f"External folder access denied for '{grant_dir}'.")
+            if session is not None:
+                session.setdefault("allowed_folders", []).append(grant_dir)
+            save_allowed_folder(grant_dir)
+        else:
+            raise ValueError(f"External folder not yet authorized: {grant_dir}")
+    return grant_dir, True
+
+
 def safe(path, root=None):
     base_root = os.path.realpath(root or ROOT)
     rel = str(path or "").strip()
     if not rel:
         raise ValueError("Empty path is not allowed.")
     full = os.path.realpath(os.path.join(base_root, rel))
-    if (full != base_root and not full.startswith(base_root + os.sep)) or g.is_secret(full, root=base_root):
+    if (full != base_root and not full.startswith(base_root + os.sep)) or g.is_secret(full, root=base_root) or _is_blocked_external_target(full):
         raise ValueError("Access denied: path must remain inside workspace and cannot access protected files (.env / keys).")
     return full
 
@@ -961,13 +1052,15 @@ def tool(a, session=None, hooks=None, read_only=False):
 
     if kind == "list":
         sub = a.get("dir") or "."
-        if getattr(hooks, "has_vscode_tools", False):
+        eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=sub, session=session, hooks=hooks, action_label="list")
+        eff_sub = "." if (is_ext and (os.path.isabs(str(sub)) or str(sub).startswith("~") or str(sub).startswith(".."))) else sub
+        if not is_ext and getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("list", {"dir": sub})
             if res_vc is not None:
                 return res_vc
         rows = []
-        for rel in iter_files(sub, root=base_root):
-            full = os.path.join(base_root, rel)
+        for rel in iter_files(eff_sub, root=eff_root):
+            full = os.path.join(eff_root, rel)
             try:
                 sz = os.path.getsize(full)
                 with open(full, "rb") as f:
@@ -978,7 +1071,8 @@ def tool(a, session=None, hooks=None, read_only=False):
             if len(rows) >= 300:
                 rows.append("... (truncated at 300 files; pass 'dir' to narrow)")
                 break
-        return "\n".join(rows) or "(khali folder)"
+        hdr = f"[External Folder: {eff_root}]\n" if is_ext else ""
+        return hdr + ("\n".join(rows) or "(khali folder)")
 
     if kind == "search":
         q = str(a.get("text") or "").strip()
@@ -986,7 +1080,9 @@ def tool(a, session=None, hooks=None, read_only=False):
             return "ERROR: 'search' requires a non-empty 'text' query."
         use_rx = bool(a.get("regex"))
         sub = a.get("path") or "."
-        if getattr(hooks, "has_vscode_tools", False):
+        eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=sub, session=session, hooks=hooks, action_label="search")
+        eff_sub = "." if (is_ext and (os.path.isabs(str(sub)) or str(sub).startswith("~") or str(sub).startswith(".."))) else sub
+        if not is_ext and getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("search", {"text": q, "regex": use_rx, "path": sub})
             if res_vc is not None:
                 return res_vc
@@ -997,25 +1093,30 @@ def tool(a, session=None, hooks=None, read_only=False):
             except re.error as e:
                 return f"ERROR: invalid regex: {e}"
         hits = []
-        for p in iter_files(sub, root=base_root):
+        for p in iter_files(eff_sub, root=eff_root):
             try:
-                for i, line in enumerate(read_raw(p, root=base_root).splitlines(), 1):
+                for i, line in enumerate(read_raw(p, root=eff_root).splitlines(), 1):
                     if (rx.search(line) if rx else (q.lower() in line.lower())):
                         hits.append(f"{p}:{i}: {line.strip()[:180]}")
                         if len(hits) >= 120:
                             return "\n".join(hits) + "\n... (120 matches cap)"
             except (UnicodeDecodeError, ValueError, OSError):
                 pass
-        return "\n".join(hits) or "kuch nahi mila"
+        hdr = f"[External Folder: {eff_root}]\n" if is_ext else ""
+        return hdr + ("\n".join(hits) or "kuch nahi mila")
 
     if kind == "outline":
         if not a.get("path"):
             return "ERROR: 'outline' requires 'path'."
-        if getattr(hooks, "has_vscode_tools", False):
+        eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=a["path"], session=session, hooks=hooks, action_label="outline")
+        rel_arg = a["path"]
+        if is_ext and (os.path.isabs(os.path.expanduser(str(rel_arg))) or str(rel_arg).startswith("..")):
+            rel_arg = os.path.relpath(os.path.realpath(os.path.expanduser(str(rel_arg))), eff_root)
+        if not is_ext and getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("outline", {"path": a["path"]})
             if res_vc is not None:
                 return res_vc
-        return outline_file(a["path"], root=base_root)
+        return outline_file(rel_arg, root=eff_root)
 
     if kind == "diagnostics":
         target = str(a.get("path") or "").strip()
@@ -1040,18 +1141,22 @@ def tool(a, session=None, hooks=None, read_only=False):
     if kind == "read":
         if not a.get("path"):
             return "ERROR: 'read' requires 'path'."
-        if getattr(hooks, "has_vscode_tools", False):
+        eff_root, is_ext = resolve_action_root(a.get("folder"), base_root, path_arg=a["path"], session=session, hooks=hooks, action_label="read")
+        read_target = a["path"]
+        if is_ext and (os.path.isabs(os.path.expanduser(str(read_target))) or str(read_target).startswith("..")):
+            read_target = os.path.relpath(os.path.realpath(os.path.expanduser(str(read_target))), eff_root)
+        if not is_ext and getattr(hooks, "has_vscode_tools", False):
             res_vc = hooks.vscode_tool_call("read", {
                 "path": a["path"], "start": a.get("start"), "end": a.get("end"), "max_lines": READ_MAX_LINES
             })
             if res_vc is not None:
                 if not str(res_vc).startswith("ERROR:") and session is not None:
                     try:
-                        session["read_files"].add(rel_path(safe(a["path"], root=base_root), root=base_root))
+                        session["read_files"].add(rel_path(safe(a["path"], root=eff_root), root=eff_root))
                     except Exception:
                         session["read_files"].add(str(a["path"]))
                 return res_vc
-        txt = read_raw(a["path"], root=base_root).replace("\r\n", "\n")
+        txt = read_raw(read_target, root=eff_root).replace("\r\n", "\n")
         all_lines = txt.splitlines()
         total = len(all_lines)
         try:
@@ -1063,9 +1168,10 @@ def tool(a, session=None, hooks=None, read_only=False):
             end = start + READ_MAX_LINES - 1
         end = min(total, max(start, end)) if total else 0
         slice_lines = [f"{ln_no:>4} | {all_lines[ln_no - 1]}" for ln_no in range(start, end + 1)]
-        if session is not None:
-            session["read_files"].add(rel_path(safe(a["path"], root=base_root), root=base_root))
-        hdr = f"[{a['path']}: lines {start}-{end} of {total}]"
+        if session is not None and not is_ext:
+            session["read_files"].add(rel_path(safe(read_target, root=eff_root), root=eff_root))
+        ext_tag = f" | folder={eff_root}" if is_ext else ""
+        hdr = f"[{a['path']}: lines {start}-{end} of {total}{ext_tag}]"
         if end < total:
             hdr += f" (aur padhne ke liye start={end + 1} pass karo)"
         return hdr + "\n" + ("\n".join(slice_lines) if slice_lines else "(empty file)")
@@ -1281,8 +1387,9 @@ def tool(a, session=None, hooks=None, read_only=False):
         goal = str(a.get("goal") or "").strip()
         if not goal:
             return "ERROR: 'delegate' ke liye 'goal' chahiye"
+        sub_root, _ = resolve_action_root(a.get("folder"), base_root, path_arg=a.get("folder") or "", session=session, hooks=hooks, action_label="delegate")
         return run_subagent(
-            role, goal, root=base_root, hooks=hooks,
+            role, goal, root=sub_root, hooks=hooks,
             provider=(session or {}).get("provider", "auto"),
             prefer_model=(session or {}).get("pin_model"),
         )
@@ -1318,16 +1425,46 @@ def tool(a, session=None, hooks=None, read_only=False):
             return f"ERROR: {res_fu.get('error')}"
         return f"[{res_fu['title']} | {res_fu['url']}]\n{res_fu['text']}"
 
+    if kind == "scrape":
+        res_sc = web_search.scrape_url(
+            a.get("url") or "",
+            link_filter=a.get("link_filter") or "",
+            max_pages=int(a.get("max_pages") or 1),
+            same_domain=bool(a.get("same_domain", True)),
+        )
+        if not res_sc.get("ok"):
+            return f"ERROR: {res_sc.get('error')}"
+        out_blocks = []
+        for pg in res_sc.get("pages") or []:
+            sec = [f"### Page: {pg.get('title')} ({pg.get('url')})"]
+            if pg.get("meta"):
+                sec.append("Meta: " + json.dumps(pg["meta"], ensure_ascii=False)[:600])
+            if pg.get("headings"):
+                sec.append("Headings: " + " | ".join(f"{h['level']}:{h['text']}" for h in pg["headings"][:20]))
+            if pg.get("tables"):
+                for ti, tbl in enumerate(pg["tables"][:4], 1):
+                    t_lines = [" | ".join(r) for r in tbl[:20]]
+                    sec.append(f"Table #{ti}:\n" + "\n".join(t_lines))
+            if pg.get("json_ld"):
+                sec.append("JSON-LD: " + json.dumps(pg["json_ld"], ensure_ascii=False)[:1200])
+            if pg.get("links"):
+                sec.append("Links (" + str(len(pg["links"])) + "):\n" + "\n".join(f"- [{l['text']}]({l['url']})" for l in pg["links"][:30]))
+            if pg.get("text"):
+                sec.append("Text:\n" + pg["text"])
+            out_blocks.append("\n".join(sec))
+        return _clip_text("\n\n---\n\n".join(out_blocks), 16000)
+
     if kind == "codebase_search":
         q = str(a.get("query") or a.get("text") or "").strip()
         if not q:
             return "ERROR: 'codebase_search' requires 'query'."
-        rel_list = list(iter_files(".", root=base_root))
+        eff_root, _ = resolve_action_root(a.get("folder"), base_root, path_arg=a.get("folder") or "", session=session, hooks=hooks, action_label="codebase_search")
+        rel_list = list(iter_files(".", root=eff_root))
         if feat_map.get("semanticIndexV2", True):
-            hits = index_v2.semantic_search(q, base_root, rel_files=rel_list, read_fn=lambda r: read_raw(r, root=base_root), limit=12)
+            hits = index_v2.semantic_search(q, eff_root, rel_files=rel_list, read_fn=lambda r: read_raw(r, root=eff_root), limit=12)
         else:
-            db_p = os.path.join(base_root, ".agent_index.db")
-            hits = smart_apply.bm25_codebase_search(q, rel_list, lambda r: read_raw(r, root=base_root), db_path=db_p, limit=12)
+            db_p = os.path.join(eff_root, ".agent_index.db")
+            hits = smart_apply.bm25_codebase_search(q, rel_list, lambda r: read_raw(r, root=eff_root), db_path=db_p, limit=12)
         if not hits:
             return "No matching codebase files/symbols found."
         rows = [f"- {h['path']}:{h['line']} (score={h['score']} {'vec' if h.get('semantic') else 'bm25'} syms={h['symbols']})\n{h['snippet']}" for h in hits]
@@ -1348,14 +1485,24 @@ def tool(a, session=None, hooks=None, read_only=False):
         return browser_agent.SESSION.run_action(a, save_screenshot_fn=_save_bshot)
 
     if kind == "spawn_agents":
+        raw_specs = a.get("agents")
+        resolved_specs = []
+        if isinstance(raw_specs, list):
+            for sp in raw_specs:
+                if isinstance(sp, dict):
+                    sp_copy = dict(sp)
+                    if sp_copy.get("folder"):
+                        sub_r, _ = resolve_action_root(sp_copy.get("folder"), base_root, path_arg=sp_copy.get("folder"), session=session, hooks=hooks, action_label="spawn_agents")
+                        sp_copy["root"] = sub_r
+                    resolved_specs.append(sp_copy)
         return orchestrator.spawn_agents(
-            a.get("agents"),
+            resolved_specs or raw_specs,
             base_root,
             hooks,
             tool,
             load_project_context,
             run_worktree_coder,
-            AGENT_ROLES,
+            get_agent_roles(),
             provider=(session or {}).get("provider", "auto"),
             prefer_model=(session or {}).get("pin_model"),
             untrusted=bool((session or {}).get("untrusted")),
@@ -1853,9 +2000,15 @@ def _infer_task_file(task: str) -> str:
 
 
 def _build_system_prompt(mode, role_id, small_local=False, sample_file="<exact_file_path>"):
-    role_spec = AGENT_ROLES.get(role_id) or AGENT_ROLES["coder"]
+    roles_map = get_agent_roles()
+    role_spec = roles_map.get(role_id) or roles_map.get("coder") or AGENT_ROLES["coder"]
     read_only = (mode == "plan") or bool(role_spec.get("read_only"))
     eg_file = sample_file or "<exact_file_path>"
+    ext_list = load_allowed_folders()
+    ext_note = (
+        "\nAuthorized Cross-Folder Paths: " + ", ".join(ext_list[:8])
+        + "\nAvailable Agents (for Manager/spawn_agents): " + ", ".join(f"{r['id']} ({r['name']})" for r in roles_map.values())
+    )
     if small_local and mode != "plan":
         if read_only:
             return (
@@ -1868,7 +2021,7 @@ def _build_system_prompt(mode, role_id, small_local=False, sample_file="<exact_f
                 '{"action":"diagnostics","path":""}\n'
                 '{"action":"git","args":"status --short"}\n'
                 '{"action":"done","message":"concrete findings"}\n'
-                "Inspect the requested files/diagnostics first (never repeat the same read), then reply done with real facts."
+                "Inspect the requested files/diagnostics first (never repeat the same read), then reply done with real facts (never fake/dummy text)."
             )
         return (
             f"You are {role_spec['name']}, a coding agent editing files in this project on {sys.platform}.\n"
@@ -1889,22 +2042,26 @@ def _build_system_prompt(mode, role_id, small_local=False, sample_file="<exact_f
             "5. Once your requested edit succeeds, immediately reply {\"action\":\"done\",\"message\":\"Completed edit.\"}."
         )
     if mode == "plan" or role_spec.get("id") == "planner":
-        return PLAN_SYSTEM + f"\nRole focus: {role_spec['instruction']}"
+        return PLAN_SYSTEM + f"\nRole focus: {role_spec['instruction']}" + ext_note
     if role_spec.get("read_only"):
         return (
-            f"You are acting as {role_spec['name']} (READ-ONLY) inside one project folder on {sys.platform}.\n"
+            f"You are acting as {role_spec['name']} (READ-ONLY) on {sys.platform}.\n"
             f"{role_spec['instruction']}\n"
-            "You CANNOT edit files or run mutating commands. Use list, search, outline, symbols, read, diagnostics, and git, then reply:\n"
-            '{"action":"done","message":"detailed findings with file:line citations"}'
+            "Use list, search, outline, symbols, read, codebase_search, scrape, web_search, fetch_url, diagnostics, and git, then reply:\n"
+            '{"action":"done","message":"well-structured Rich Markdown findings with exact file:line citations (no dummy data)"}'
+            + ext_note
         )
     if role_spec.get("id") != "coder":
-        return SYSTEM + f"\n\nActive Specialist Role — {role_spec['name']}:\n{role_spec['instruction']}"
-    return SYSTEM
+        return SYSTEM + f"\n\nActive Specialist Role — {role_spec['name']}:\n{role_spec['instruction']}" + ext_note
+    return SYSTEM + ext_note
 
 
 ASK_SYSTEM = """You are a senior software architect & coding assistant.
 Answer the user's question clearly, concisely, and accurately using the provided project context and @referenced files.
-Do NOT output JSON tool wrappers — reply in clear Markdown (code snippets with file paths/line hints when helpful)."""
+NEVER fabricate dummy data or fake file paths — cite ONLY observed files/facts.
+Reply in Rich Markdown (do NOT wrap answers in JSON tool calls):
+- Use `##` headings, crisp bullet lists, **bold key highlights**, and Markdown tables (`| Col | ... |`) when comparing items.
+- Use callouts like `> [!IMPORTANT] ...`, `> [!TIP] ...`, or `> [!WARNING] ...` for key takeaways, and cite code as `` `path/file.ext:line` ``."""
 
 PLAN_SYSTEM = f"""You are a senior architect in READ-ONLY Planning Mode inside one project folder on {sys.platform}.
 You CANNOT edit files or run commands. Inspect relevant files fast (you can batch up to 4 read-only actions), then emit:
@@ -2170,10 +2327,11 @@ def run_task(task, history, proj_ctx, state, hooks=None, root=None, images=None)
     mode = str(state.get("mode") or "agent").strip().lower()
     if mode not in ("agent", "plan", "ask"):
         mode = "agent"
+    roles_map = get_agent_roles()
     role_id = str(state.get("role") or "coder").strip().lower()
-    if role_id not in AGENT_ROLES:
+    if role_id not in roles_map:
         role_id = "coder"
-    role_spec = AGENT_ROLES[role_id]
+    role_spec = roles_map[role_id]
     effective_ro = (mode == "plan") or bool(role_spec.get("read_only")) or bool(state.get("untrusted"))
     untrusted_ws = bool(state.get("untrusted"))
     if mode == "agent" and not effective_ro and not getattr(hooks, "has_vscode_tools", False):

@@ -268,11 +268,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 9px;
-    padding: 10px 12px;
+    padding: 10px 13px;
     font-size: 13.5px;
     line-height: 1.56;
     word-break: break-word;
-    white-space: pre-wrap;
+    white-space: normal;
   }
   .msg.user .msg-body {
     background: rgba(59, 130, 246, 0.12);
@@ -283,6 +283,96 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-color: rgba(239, 68, 68, 0.35);
     color: #fca5a5;
   }
+  .msg-body p { margin: 0 0 8px 0; }
+  .msg-body p:last-child { margin-bottom: 0; }
+  .msg-body h1, .msg-body h2, .msg-body h3, .msg-body h4 {
+    margin: 12px 0 6px 0;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--fg);
+  }
+  .msg-body h1:first-child, .msg-body h2:first-child, .msg-body h3:first-child { margin-top: 2px; }
+  .msg-body h1 { font-size: 16px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .msg-body h2 { font-size: 14.5px; border-bottom: 1px solid var(--border); padding-bottom: 3px; color: #93c5fd; }
+  .msg-body h3 { font-size: 13.5px; color: #67e8f9; }
+  .msg-body h4 { font-size: 12.8px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .msg-body ul, .msg-body ol { margin: 4px 0 8px 0; padding-left: 20px; }
+  .msg-body li { margin: 3px 0; }
+  .msg-body hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
+  .msg-body blockquote {
+    margin: 7px 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--accent);
+    background: rgba(56, 189, 248, 0.08);
+    border-radius: 0 6px 6px 0;
+    color: var(--fg);
+  }
+  .md-callout {
+    margin: 8px 0;
+    padding: 8px 11px;
+    border-radius: 6px;
+    border-left: 3.5px solid #38bdf8;
+    background: rgba(56, 189, 248, 0.1);
+  }
+  .md-callout.tip { border-left-color: #34d399; background: rgba(52, 211, 153, 0.1); }
+  .md-callout.important { border-left-color: #a78bfa; background: rgba(167, 139, 250, 0.12); }
+  .md-callout.warning { border-left-color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+  .md-callout.caution { border-left-color: #f87171; background: rgba(248, 113, 113, 0.12); }
+  .md-callout-title {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .md-callout.note .md-callout-title { color: #7dd3fc; }
+  .md-callout.tip .md-callout-title { color: #6ee7b7; }
+  .md-callout.important .md-callout-title { color: #c4b5fd; }
+  .md-callout.warning .md-callout-title { color: #fde68a; }
+  .md-callout.caution .md-callout-title { color: #fca5a5; }
+  .md-table-wrap {
+    margin: 8px 0;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .msg-body table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    line-height: 1.42;
+  }
+  .msg-body th, .msg-body td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  .msg-body th {
+    background: rgba(148, 163, 184, 0.14);
+    font-weight: 700;
+    color: var(--fg);
+  }
+  .msg-body tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+  .file-ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #7dd3fc;
+    border-radius: 4px;
+    padding: 0 5px;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11.5px;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .file-ref:hover { background: rgba(56, 189, 248, 0.26); text-decoration: underline; }
+  .md-ext-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .md-status-pass { color: #6ee7b7; background: rgba(52, 211, 153, 0.16); border: 1px solid rgba(52, 211, 153, 0.4); border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+  .md-status-fail { color: #fca5a5; background: rgba(248, 113, 113, 0.16); border: 1px solid rgba(248, 113, 113, 0.4); border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+  .md-status-warn { color: #fde68a; background: rgba(251, 191, 36, 0.16); border: 1px solid rgba(251, 191, 36, 0.4); border-radius: 4px; padding: 0 5px; font-size: 11px; font-weight: 700; }
   .msg-body pre {
     background: rgba(0, 0, 0, 0.28);
     border: 1px solid var(--border);
@@ -302,6 +392,34 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 3px;
   }
   .msg-body pre code { background: transparent; padding: 0; }
+  .paste-strip { display: none; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
+  .paste-strip.show { display: flex; }
+  .paste-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 6px;
+    padding: 3px 8px; font-size: 11px; background: rgba(56, 189, 248, 0.1); color: var(--fg);
+    max-width: 100%;
+  }
+  .paste-chip button { padding: 1px 5px; font-size: 10px; border-radius: 4px; }
+  .msg-paste-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  .fp-modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+    z-index: 9999; align-items: center; justify-content: center; padding: 14px;
+  }
+  .fp-modal-overlay.open { display: flex; }
+  .fp-modal {
+    width: 100%; max-width: 720px; max-height: 82vh; background: var(--card);
+    border: 1px solid var(--border); border-radius: 9px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .fp-modal-head {
+    display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); font-weight: 700; font-size: 12.5px;
+  }
+  .fp-modal-body {
+    flex: 1; overflow: auto; padding: 10px 12px; margin: 0;
+    font-family: var(--vscode-editor-font-family, Consolas, monospace);
+    font-size: 11.5px; line-height: 1.48; white-space: pre-wrap; word-break: break-word;
+  }
   .msg-meta {
     font-size: 11px;
     color: var(--muted);
@@ -631,11 +749,55 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 8px 9px;
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
   }
+  .hub-scroll::-webkit-scrollbar, .messages::-webkit-scrollbar { width: 6px; height: 6px; }
+  .hub-scroll::-webkit-scrollbar-thumb, .messages::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.32);
+    border-radius: 999px;
+  }
+  .hub-subtabs {
+    display: flex;
+    gap: 5px;
+    padding: 6px 9px 2px 9px;
+    flex-shrink: 0;
+  }
+  .hub-subtab {
+    flex: 1;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 6px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .hub-subtab.active {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: rgba(56, 189, 248, 0.5);
+    color: var(--fg);
+  }
+  .hub-card-click { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+  .hub-card-click:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .hub-filter-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .hub-chip {
+    font-size: 10.5px; padding: 2px 7px; border-radius: 999px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+  }
+  .hub-chip.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: var(--fg); }
+  .hub-detail-readme {
+    border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;
+    font-size: 12px; line-height: 1.5; word-break: break-word;
+  }
+  .hub-detail-readme h1, .hub-detail-readme h2, .hub-detail-readme h3 { margin: 8px 0 4px 0; font-size: 13px; color: #93c5fd; }
+  .hub-detail-readme pre { background: rgba(0,0,0,0.28); padding: 6px; border-radius: 5px; overflow-x: auto; font-size: 11px; }
+  .hub-detail-readme table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 5px 0; }
+  .hub-detail-readme th, .hub-detail-readme td { border: 1px solid var(--border); padding: 3px 5px; text-align: left; }
   .hub-box {
     background: var(--card);
     border: 1px solid var(--border);
@@ -684,6 +846,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 4px;
     padding: 1px 5px;
     font-size: 9.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .pill-warn {
     background: rgba(251, 191, 36, 0.16);
@@ -692,6 +856,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 4px;
     padding: 1px 5px;
     font-size: 9.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .pill-err {
     background: rgba(248, 113, 113, 0.16);
@@ -700,6 +866,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 4px;
     padding: 1px 5px;
     font-size: 9.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .pill-info {
     background: rgba(96, 165, 250, 0.14);
@@ -708,6 +876,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     border-radius: 4px;
     padding: 1px 5px;
     font-size: 9.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .prog-track {
     width: 100%;
@@ -870,8 +1040,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <button class="mode-btn" data-mode="plan" title="Read-only inspection + Plan">Plan</button>
         <button class="mode-btn" data-mode="ask" title="Direct streaming Q&A">Ask</button>
       </div>
-      <select id="role-select" title="Specialist Agent Role" style="max-width:154px;font-size:12px;padding:5px 7px;flex:0 0 auto;">
+      <select id="role-select" title="Specialist Agent Role (Saved in Desktop/Fondpeace Agent)" style="max-width:158px;font-size:12px;padding:5px 7px;flex:0 0 auto;">
+        <option value="manager">Manager (Orchestrator)</option>
         <option value="coder">Coder</option>
+        <option value="cross_folder">Cross-Folder Navigator</option>
+        <option value="scraper">Web Scraper</option>
         <option value="architect">Architect (RO)</option>
         <option value="debugger">Debugger</option>
         <option value="refactorer">Refactorer</option>
@@ -880,6 +1053,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         <option value="security">Security (RO)</option>
         <option value="researcher">Researcher (RO)</option>
         <option value="planner">Planner (RO)</option>
+        <option value="docs">Docs &amp; Reporter</option>
         <option value="improver">Self-Improver</option>
       </select>
     </div>
@@ -908,9 +1082,14 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   <div class="drawer" id="history-drawer">
     <div class="row" style="justify-content:space-between;">
-      <span class="drawer-title">Workspace Chat History</span>
-      <button id="btn-close-hist">Close</button>
+      <span class="drawer-title">Global Chat History (All Projects)</span>
+      <div class="row" style="gap:4px;">
+        <button id="btn-hist-all" class="primary" style="font-size:10.5px;padding:2px 7px;" type="button">All</button>
+        <button id="btn-hist-cur" style="font-size:10.5px;padding:2px 7px;" type="button">This Folder</button>
+        <button id="btn-close-hist">Close</button>
+      </div>
     </div>
+    <input id="hist-search-input" type="text" placeholder="Filter conversations or project names..." style="width:100%;" />
     <div id="history-list" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 
@@ -952,12 +1131,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           <path fill-rule="evenodd" d="M52.5 27 H66.5 C75 27 80.5 32.5 80.5 41 C80.5 49.5 75 55 66.5 55 H62 V73 H52.5 Z M62 35.5 V46.5 H66 C69.8 46.5 71.8 44.5 71.8 41 C71.8 37.5 69.8 35.5 66 35.5 Z" fill="#BAE6FD"/>
         </svg>
         <div>
-          <strong style="font-size:14px;color:var(--fg);">FondPeace Agent v1.0.0</strong>
-          <div style="font-size:11.5px;color:var(--muted);">10 Specialist Agents · 3 Modes · Local &amp; Cloud AI</div>
+          <strong style="font-size:14px;color:var(--fg);">FondPeace Agent v1.1.0</strong>
+          <div style="font-size:11.5px;color:var(--muted);">14 Specialist Agents · Manager &amp; Multi-Folder · Local &amp; Cloud AI</div>
         </div>
       </div>
-      Modes: <code>Agent</code> (Studio diff approvals), <code>Plan</code> (read-only), <code>Ask</code> (streaming Q&amp;A), <code>/team</code> 4-stage pipeline &amp; <code>Ctrl+I</code> full Workspace.<br /><br />
-      Type <code>@</code> (<code>@codebase</code>, <code>@docs</code>, <code>@web</code>, <code>@diff</code>, <code>@problems</code>, <code>@git</code>, <code>@terminal</code>, files) or <code>/</code> commands, attach UI images (📷), or open the left <strong>FP</strong> Activity Hub.
+      Modes: <code>Agent</code>, <code>Plan</code> (read-only), <code>Ask</code>, <code>Manager</code> coordinator, <code>Cross-Folder</code>, <code>Web Scraper</code> &amp; <code>/team</code>.<br /><br />
+      Paste huge logs cleanly into attachment pills, click any past conversation across all projects in <strong>Hist</strong>, or manage agents in Desktop <strong>Fondpeace Agent</strong>.
     </div>
   </div>
 
@@ -965,6 +1144,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     <div class="at-popup" id="at-popup"></div>
     <div class="at-popup" id="slash-popup"></div>
     <div class="tool-warn" id="tool-warning"></div>
+    <div id="paste-strip" class="paste-strip"></div>
     <div id="img-strip" class="img-strip"></div>
     <div class="context-bar">
       <div class="ctx-left">
@@ -996,39 +1176,75 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       <div id="hub-approval-slot" style="display:flex;flex-direction:column;gap:5px;"></div>
       <div id="hub-notice" class="info-banner" style="display:none;"></div>
       <div id="hub-downloads-box" class="hub-box" style="display:none;">
-        <div class="hub-title"><span>Downloads</span></div>
+        <div class="hub-title"><span>Active &amp; Recent Downloads</span></div>
         <div id="hub-downloads-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
     </div>
-    <div class="hub-scroll">
-      <div class="hub-box" id="hub-hw-card">
-        <div class="hub-title">
-          <span>Local Model Hub</span>
-          <button id="btn-hub-refresh" type="button" style="padding:2px 6px;font-size:10px;">Refresh</button>
+    <div class="hub-subtabs">
+      <button id="hub-subtab-local" class="hub-subtab active" type="button">My Local Models</button>
+      <button id="hub-subtab-discover" class="hub-subtab" type="button">Discover (HF &amp; LM Studio)</button>
+    </div>
+    <div class="hub-scroll" id="hub-main-scroll">
+      <div id="hub-pane-local" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="hub-box" id="hub-hw-card">
+          <div class="hub-title">
+            <span>Device &amp; Runtimes</span>
+            <button id="btn-hub-refresh" type="button" style="padding:2px 7px;font-size:10.5px;">Refresh</button>
+          </div>
+          <div id="hub-hw-text" style="color:var(--muted);">Detecting RAM / VRAM / disk...</div>
+          <div class="hub-badges" id="hub-backends-row"></div>
         </div>
-        <div id="hub-hw-text" style="color:var(--muted);">Detecting RAM / VRAM / disk...</div>
-        <div class="hub-badges" id="hub-backends-row"></div>
+        <div class="hub-box">
+          <div class="hub-title">
+            <span>Installed Local Models</span>
+            <button id="btn-hub-go-discover" type="button" class="primary" style="padding:2px 7px;font-size:10.5px;">+ Discover Models</button>
+          </div>
+          <div id="hub-installed-list" style="display:flex;flex-direction:column;gap:6px;">
+            <div style="color:var(--muted);">Loading local models...</div>
+          </div>
+        </div>
       </div>
 
-      <div class="hub-box">
-        <div class="hub-title"><span>Installed Local Models</span></div>
-        <div id="hub-installed-list" style="display:flex;flex-direction:column;gap:5px;">
-          <div style="color:var(--muted);">Loading local models...</div>
+      <div id="hub-pane-discover" style="display:none;flex-direction:column;gap:8px;">
+        <div id="hub-search-view" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="hub-box">
+            <div class="hub-title">
+              <span>Discover Models (GGUF / Hugging Face)</span>
+              <select id="hub-sort-sel" style="font-size:10.5px;padding:2px 5px;max-width:120px;">
+                <option value="downloads">Top Downloads</option>
+                <option value="likes">Most Liked</option>
+                <option value="lastModified">Recently Updated</option>
+              </select>
+            </div>
+            <div class="row">
+              <input id="hub-search-input" type="text" style="flex:1;" placeholder="Search model, org/repo, or HF URL..." value="qwen2.5" />
+              <button id="btn-hub-search" class="primary" type="button" style="padding:4px 9px;font-size:11px;">Search</button>
+            </div>
+            <div class="hub-filter-row" id="hub-cap-chips">
+              <button type="button" class="hub-chip active" data-cap="">All</button>
+              <button type="button" class="hub-chip" data-cap="tools">Tools / Coding</button>
+              <button type="button" class="hub-chip" data-cap="vision">Vision</button>
+              <button type="button" class="hub-chip" data-cap="reasoning">Reasoning</button>
+              <button type="button" class="hub-chip" data-cap="small">&lt;=4B Light</button>
+            </div>
+            <label class="row" style="font-size:11px;cursor:pointer;gap:5px;">
+              <input id="hub-fit-filter" type="checkbox" checked />
+              <span>Only show models that fit my RAM/VRAM</span>
+            </label>
+          </div>
+          <div id="hub-results-list" style="display:flex;flex-direction:column;gap:7px;">
+            <div style="color:var(--muted);padding:4px;">Click any model card below to view its README, architecture, RAM fit, and quantizations.</div>
+          </div>
         </div>
-      </div>
 
-      <div class="hub-box">
-        <div class="hub-title"><span>Discover Hugging Face GGUF</span></div>
-        <div class="row">
-          <input id="hub-search-input" type="text" style="flex:1;" placeholder="Search GGUF (e.g. qwen2.5, llama3.2, deepseek)" value="qwen2.5" />
-          <button id="btn-hub-search" class="primary" type="button" style="padding:4px 8px;font-size:11px;">Search</button>
-        </div>
-        <label class="row" style="font-size:11px;cursor:pointer;gap:5px;">
-          <input id="hub-fit-filter" type="checkbox" checked />
-          <span>Fits on this device (sort tool-capable first)</span>
-        </label>
-        <div id="hub-results-list" style="display:flex;flex-direction:column;gap:6px;">
-          <div style="color:var(--muted);">Click Search to discover Hugging Face GGUF models.</div>
+        <div id="hub-detail-view" style="display:none;flex-direction:column;gap:8px;">
+          <div class="row" style="justify-content:space-between;">
+            <button id="btn-hub-back" type="button" style="font-size:11px;padding:3px 9px;">← Back to Search</button>
+            <button id="btn-hub-open-hf" type="button" style="font-size:11px;padding:3px 9px;">Hugging Face ↗</button>
+          </div>
+          <div id="hub-detail-body" class="hub-box">
+            <div style="color:var(--muted);">Loading model README &amp; quantizations...</div>
+          </div>
         </div>
       </div>
     </div>
@@ -1036,6 +1252,18 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
   <div class="tab-pane" id="tab-explore">
     <div class="hub-scroll">
+      <div class="hub-box" id="cross-folder-box">
+        <div class="hub-title">
+          <span>Multi-Folder Access &amp; Desktop Agents</span>
+          <button id="btn-add-ext-folder" class="primary" type="button" style="padding:2px 7px;font-size:10px;">+ Allow Folder</button>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);">Global agents folder: <code id="agents-dir-lbl">~/Desktop/Fondpeace Agent</code></div>
+        <div class="row" style="gap:5px;flex-wrap:wrap;">
+          <button id="btn-open-agents-dir" type="button" style="font-size:10.5px;padding:2px 7px;">Open Agents Folder</button>
+          <button id="btn-sync-agents" type="button" style="font-size:10.5px;padding:2px 7px;">Reload Agents JSON</button>
+        </div>
+        <div id="ext-folders-list" style="display:flex;flex-direction:column;gap:4px;"></div>
+      </div>
       <div class="hub-box">
         <div class="hub-title">
           <span>Codebase Search &amp; Symbols</span>
@@ -1278,6 +1506,17 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     nativeTools: false,
     workspaceTrusted: true,
     attachedImages: [],
+    pastedTexts: [],
+    pasteSeq: 0,
+    histScope: "all",
+    histQuery: "",
+    currentWorkspace: null,
+    agentsDir: "",
+    allowedFolders: [],
+    hubSubtab: "local",
+    hubCap: "",
+    hubDetailRepo: "",
+    hubDetailData: null,
     slashOpen: false,
     slashItems: [],
     slashIndex: 0,
@@ -1299,7 +1538,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   };
 
   const ROLE_DESCS = {
+    manager: "Orchestrator Lead: Coordinates Phases & Cross-Folder Agents",
     coder: "Edits + Diff + Tests",
+    cross_folder: "Multi-Folder Explorer & External Project Reader",
+    scraper: "Structured Web Scraper (Tables, Links, Crawl, CDP)",
     architect: "Read-Only System Design & Tradeoffs",
     debugger: "Diagnostics + Root-Cause Fix",
     refactorer: "Clean Behavior-Preserving Refactor",
@@ -1308,6 +1550,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     security: "Read-Only Threat & Secret Audit",
     researcher: "Read-Only Codebase Explorer",
     planner: "Read-Only Architecture Plan",
+    docs: "Docs, Guides & Markdown Reporter",
     improver: "Inspect Logs & Refine .fondpeace/rules.md",
   };
 
@@ -1334,6 +1577,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const atPopupEl = document.getElementById("at-popup");
   const slashPopupEl = document.getElementById("slash-popup");
   const taskStepsBar = document.getElementById("task-steps-bar");
+  const pasteStripEl = document.getElementById("paste-strip");
   const imgStripEl = document.getElementById("img-strip");
   const imgFileInput = document.getElementById("img-file-input");
   const btnAttachImg = document.getElementById("btn-attach-img");
@@ -1381,12 +1625,41 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   const hubInstalledList = document.getElementById("hub-installed-list");
   const hubSearchInput = document.getElementById("hub-search-input");
   const hubFitFilter = document.getElementById("hub-fit-filter");
+  const hubSortSel = document.getElementById("hub-sort-sel");
   const hubResultsList = document.getElementById("hub-results-list");
+  const hubSubtabLocal = document.getElementById("hub-subtab-local");
+  const hubSubtabDiscover = document.getElementById("hub-subtab-discover");
+  const hubPaneLocal = document.getElementById("hub-pane-local");
+  const hubPaneDiscover = document.getElementById("hub-pane-discover");
+  const hubSearchView = document.getElementById("hub-search-view");
+  const hubDetailView = document.getElementById("hub-detail-view");
+  const hubDetailBody = document.getElementById("hub-detail-body");
+
+  function syncRoleOptionsFromState() {
+    if (!roleSel) return;
+    const dyn = Array.isArray(state.roles) ? state.roles : [];
+    if (!dyn.length) return;
+    const cur = roleSel.value || state.role || "coder";
+    roleSel.innerHTML = "";
+    for (const r of dyn) {
+      ROLE_DESCS[r.id] = r.summary || r.access || r.name;
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = r.read_only ? (r.name + " (RO)") : r.name;
+      roleSel.appendChild(opt);
+    }
+    roleSel.value = ROLE_DESCS[cur] ? cur : dyn[0].id;
+  }
 
   providerSel.value = state.provider;
 
   function applyRoleUi(role) {
-    const r = ROLE_DESCS[role] ? role : "coder";
+    const raw = String(role || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    const dynMatch = Array.isArray(state.roles) ? state.roles.find((x) => x && x.id === raw) : null;
+    if (dynMatch && !ROLE_DESCS[raw]) {
+      syncRoleOptionsFromState();
+    }
+    const r = (ROLE_DESCS[raw] || dynMatch) ? raw : "coder";
     state.role = r;
     if (roleSel) {
       roleSel.value = r;
@@ -1420,16 +1693,57 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       .replace(/"/g, "&quot;");
   }
 
-  function renderSimpleMarkdown(text) {
-    const src = String(text || "");
-    const blocks = src.split(/(\`\`\`[\\s\\S]*?\`\`\`)/g);
+  function renderInlineMd(rawText) {
+    let s = escHtml(rawText);
+    const codeTokens = [];
+    s = s.replace(/\`([^\`\\n]+)\`/g, (_, code) => {
+      const idx = codeTokens.length;
+      const cTrim = code.trim();
+      const looksLikeFile = /^(?:[A-Za-z]:[\\\\\\/]|~[\\\\\\/]|[A-Za-z0-9_.\\-]+[\\\\\\/])?[A-Za-z0-9_.\\-]+\\.(?:py|ts|tsx|js|jsx|mjs|cjs|json|md|rs|go|java|css|html|yml|yaml|toml|sh|ps1|patch|txt)(?::\\d+|#L\\d+)?$/i.test(cTrim) && !/^https?:/i.test(cTrim);
+      if (looksLikeFile) {
+        codeTokens.push('<button type="button" class="file-ref" data-open-file="' + cTrim + '" title="Open in Studio">' + code + '</button>');
+      } else {
+        codeTokens.push("<code>" + code + "</code>");
+      }
+      return "@@FP_CODE_" + idx + "@@";
+    });
+    s = s.replace(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/g, (_, lbl, href) => {
+      const cleanHref = href.replace(/&amp;/g, "&");
+      if (/^file:\\/\\//i.test(cleanHref)) {
+        const fsPath = decodeURIComponent(cleanHref.replace(/^file:\\/\\/\\/?/i, ""));
+        return '<button type="button" class="file-ref" data-open-file="' + escHtml(fsPath) + '" title="' + escHtml(fsPath) + '">' + lbl + '</button>';
+      }
+      if (/^https?:\\/\\//i.test(cleanHref)) {
+        return '<a href="#" class="md-ext-link" data-open-url="' + escHtml(cleanHref) + '">' + lbl + '</a>';
+      }
+      return lbl + " (" + href + ")";
+    });
+    s = s.replace(/\\*\\*([^\\*\\n]+)\\*\\*/g, "<strong>$1</strong>");
+    s = s.replace(/~~([^~\\n]+)~~/g, "<del>$1</del>");
+    s = s.replace(/(^|[^\\*])\\*([^\\*\\n]+)\\*/g, "$1<em>$2</em>");
+    s = s.replace(/\\b(PASS|VERIFIED|SUCCESS|COMPLETE|CLEAN|READY)\\b/g, '<span class="md-status-pass">$1</span>');
+    s = s.replace(/\\b(FAIL|FAILED|BLOCKED|CRITICAL)\\b/g, '<span class="md-status-fail">$1</span>');
+    s = s.replace(/\\b(WARNING|CAUTION|TIGHT)\\b/g, '<span class="md-status-warn">$1</span>');
+    s = s.replace(/@@FP_CODE_(\\d+)@@/g, (_, idx) => codeTokens[Number(idx)] || "");
+    return s;
+  }
+
+  function renderRichMarkdown(text) {
+    const src = String(text || "").replace(/\\r\\n/g, "\\n");
+    const lines = src.split("\\n");
     let out = "";
-    for (const part of blocks) {
-      if (part.startsWith("\`\`\`") && part.endsWith("\`\`\`")) {
-        const rawInner = part.slice(3, -3);
-        const nlIdx = rawInner.indexOf("\\n");
-        const lang = nlIdx > -1 ? (rawInner.slice(0, nlIdx).trim() || "code") : "code";
-        const codeBody = nlIdx > -1 ? rawInner.slice(nlIdx + 1) : rawInner;
+    let i = 0;
+    while (i < lines.length) {
+      const ln = lines[i];
+      if (/^\`\`\`/.test(ln.trim())) {
+        const lang = ln.trim().slice(3).trim() || "code";
+        i++;
+        const codeLines = [];
+        while (i < lines.length && !/^\`\`\`\\s*$/.test(lines[i].trim())) {
+          codeLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) i++;
         out +=
           '<div class="code-wrap">' +
           '<div class="code-head"><span>' + escHtml(lang) + '</span>' +
@@ -1437,16 +1751,94 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
           '<button type="button" class="code-act-btn" data-code-act="copy">Copy</button>' +
           '<button type="button" class="code-act-btn" data-code-act="apply">Apply Diff</button>' +
           '</div></div>' +
-          "<pre><code>" + escHtml(codeBody) + "</code></pre></div>";
-      } else {
-        let html = escHtml(part);
-        html = html.replace(/\`([^\`\\n]+)\`/g, "<code>$1</code>");
-        html = html.replace(/\\*\\*([^\\*\\n]+)\\*\\*/g, "<strong>$1</strong>");
-        out += html;
+          "<pre><code>" + escHtml(codeLines.join("\\n")) + "</code></pre></div>";
+        continue;
       }
+      if (!ln.trim()) {
+        i++;
+        continue;
+      }
+      const hm = /^(#{1,4})\\s+(.+)$/.exec(ln.trim());
+      if (hm) {
+        const lvl = hm[1].length;
+        out += "<h" + lvl + ">" + renderInlineMd(hm[2]) + "</h" + lvl + ">";
+        i++;
+        continue;
+      }
+      if (/^(?:---+|===+|\\*\\*\\*+)\\s*$/.test(ln.trim())) {
+        out += "<hr />";
+        i++;
+        continue;
+      }
+      if (ln.trim().startsWith("|") && i + 1 < lines.length && /^\\s*\\|?[\\s:\\-|]+\\|[\\s:\\-|]*$/.test(lines[i + 1])) {
+        const splitRow = (r) => r.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((c) => c.trim());
+        const headers = splitRow(ln);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          rows.push(splitRow(lines[i]));
+          i++;
+        }
+        out += '<div class="md-table-wrap"><table><thead><tr>' +
+          headers.map((h) => "<th>" + renderInlineMd(h) + "</th>").join("") +
+          "</tr></thead><tbody>" +
+          rows.map((r) => "<tr>" + headers.map((_, ci) => "<td>" + renderInlineMd(r[ci] || "") + "</td>").join("") + "</tr>").join("") +
+          "</tbody></table></div>";
+        continue;
+      }
+      if (/^>\\s*/.test(ln)) {
+        const bqLines = [];
+        while (i < lines.length && /^>\\s*/.test(lines[i])) {
+          bqLines.push(lines[i].replace(/^>\\s?/, ""));
+          i++;
+        }
+        const firstLine = (bqLines[0] || "").trim();
+        const alertMatch = /^\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\]\\s*(.*)$/i.exec(firstLine);
+        if (alertMatch) {
+          const kind = alertMatch[1].toLowerCase();
+          const rest = [alertMatch[2], ...bqLines.slice(1)].filter(Boolean).join("\\n");
+          out += '<div class="md-callout ' + kind + '"><div class="md-callout-title">' + alertMatch[1].toUpperCase() + '</div><div>' + renderRichMarkdown(rest) + '</div></div>';
+        } else {
+          out += "<blockquote>" + bqLines.map((b) => renderInlineMd(b)).join("<br/>") + "</blockquote>";
+        }
+        continue;
+      }
+      if (/^\\s*[-*+]\\s+/.test(ln)) {
+        const items = [];
+        while (i < lines.length && /^\\s*[-*+]\\s+/.test(lines[i])) {
+          const itemTxt = lines[i].replace(/^\\s*[-*+]\\s+/, "");
+          const chk = /^\\[([ xX])\\]\\s+(.*)$/.exec(itemTxt);
+          if (chk) {
+            const done = chk[1].toLowerCase() === "x";
+            items.push('<li style="list-style:none;margin-left:-14px;">' + (done ? "✅ " : "⬜ ") + renderInlineMd(chk[2]) + "</li>");
+          } else {
+            items.push("<li>" + renderInlineMd(itemTxt) + "</li>");
+          }
+          i++;
+        }
+        out += "<ul>" + items.join("") + "</ul>";
+        continue;
+      }
+      if (/^\\s*\\d+\\.\\s+/.test(ln)) {
+        const items = [];
+        while (i < lines.length && /^\\s*\\d+\\.\\s+/.test(lines[i])) {
+          items.push("<li>" + renderInlineMd(lines[i].replace(/^\\s*\\d+\\.\\s+/, "")) + "</li>");
+          i++;
+        }
+        out += "<ol>" + items.join("") + "</ol>";
+        continue;
+      }
+      const pLines = [];
+      while (i < lines.length && lines[i].trim() && !/^(\`\`\`|#{1,4}\\s|>|\\s*[-*+]\\s|\\s*\\d+\\.\\s|---+$|\\*\\*\\*+$)/.test(lines[i])) {
+        if (lines[i].trim().startsWith("|") && i + 1 < lines.length && /^\\s*\\|?[\\s:\\-|]+\\|[\\s:\\-|]*$/.test(lines[i + 1])) break;
+        pLines.push(renderInlineMd(lines[i]));
+        i++;
+      }
+      out += "<p>" + pLines.join("<br/>") + "</p>";
     }
     return out;
   }
+  const renderSimpleMarkdown = renderRichMarkdown;
 
   function formatDiffHtml(diffText) {
     const lines = String(diffText || "").split("\\n").slice(0, 80);
@@ -1748,7 +2140,31 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     else scrollBottom();
   }
 
-  function createMessageBubble(role, text, cssClass) {
+  function openPastePreviewModal(title, content) {
+    let overlay = document.getElementById("fp-modal-overlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "fp-modal-overlay";
+      overlay.className = "fp-modal-overlay";
+      overlay.innerHTML =
+        '<div class="fp-modal">' +
+        '<div class="fp-modal-head"><span id="fp-modal-title"></span>' +
+        '<div class="row" style="gap:5px;"><button id="fp-modal-copy" type="button">Copy</button><button id="fp-modal-close" class="primary" type="button">Close</button></div></div>' +
+        '<pre id="fp-modal-body" class="fp-modal-body"></pre></div>';
+      document.body.appendChild(overlay);
+      overlay.addEventListener("click", (ev) => { if (ev.target === overlay) overlay.classList.remove("open"); });
+      document.getElementById("fp-modal-close").addEventListener("click", () => overlay.classList.remove("open"));
+      document.getElementById("fp-modal-copy").addEventListener("click", () => {
+        const b = document.getElementById("fp-modal-body");
+        if (b && navigator.clipboard) void navigator.clipboard.writeText(b.textContent || "");
+      });
+    }
+    document.getElementById("fp-modal-title").textContent = title || "Pasted Content";
+    document.getElementById("fp-modal-body").textContent = content || "";
+    overlay.classList.add("open");
+  }
+
+  function createMessageBubble(role, text, cssClass, pastedBlocks) {
     if (emptyState) emptyState.style.display = "none";
     const id = "m-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
     const wrap = document.createElement("div");
@@ -1763,7 +2179,29 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
 
     const body = document.createElement("div");
     body.className = "msg-body";
-    body.innerHTML = renderSimpleMarkdown(text);
+    if (Array.isArray(pastedBlocks) && pastedBlocks.length) {
+      const prow = document.createElement("div");
+      prow.className = "msg-paste-row";
+      for (const pb of pastedBlocks) {
+        const chip = document.createElement("div");
+        chip.className = "paste-chip";
+        const kb = pb.bytes >= 1024 ? ((pb.bytes / 1024).toFixed(1) + " KB") : (pb.bytes + " B");
+        chip.innerHTML = '<span>📄 <strong>' + escHtml(pb.label) + '</strong> · ' + (pb.lines || 0) + 'L · ' + kb + '</span>';
+        if (pb.text || pb.preview) {
+          const pv = document.createElement("button");
+          pv.type = "button";
+          pv.textContent = "View";
+          pv.addEventListener("click", () => openPastePreviewModal(pb.label, pb.text || pb.preview || ""));
+          chip.appendChild(pv);
+        }
+        prow.appendChild(chip);
+      }
+      body.appendChild(prow);
+    }
+    const contentDiv = document.createElement("div");
+    contentDiv.className = "msg-md-content";
+    contentDiv.innerHTML = renderRichMarkdown(text);
+    body.appendChild(contentDiv);
 
     const meta = document.createElement("div");
     meta.className = "msg-meta";
@@ -1785,9 +2223,9 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     state.activeRawText += chunk;
     const wrap = document.getElementById(state.activeBubbleId);
     if (!wrap) return;
-    const body = wrap.querySelector(".msg-body");
+    const body = wrap.querySelector(".msg-md-content") || wrap.querySelector(".msg-body");
     body.classList.add("streaming-cursor");
-    body.innerHTML = renderSimpleMarkdown(state.activeRawText);
+    body.innerHTML = renderRichMarkdown(state.activeRawText);
     scrollBottom();
   }
 
@@ -1800,11 +2238,11 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     }
     const wrap = document.getElementById(state.activeBubbleId);
     if (wrap) {
-      const body = wrap.querySelector(".msg-body");
+      const body = wrap.querySelector(".msg-md-content") || wrap.querySelector(".msg-body");
       body.classList.remove("streaming-cursor");
       if (finalText) {
         state.activeRawText = finalText;
-        body.innerHTML = renderSimpleMarkdown(finalText);
+        body.innerHTML = renderRichMarkdown(finalText);
       }
       if (metaText) {
         const meta = wrap.querySelector(".msg-meta");
@@ -2403,30 +2841,89 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     reader.readAsDataURL(file);
   }
 
+  function renderPasteStrip() {
+    if (!pasteStripEl) return;
+    pasteStripEl.innerHTML = "";
+    if (!state.pastedTexts.length) { pasteStripEl.classList.remove("show"); return; }
+    pasteStripEl.classList.add("show");
+    state.pastedTexts.forEach((pb, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "paste-chip";
+      const kb = pb.bytes >= 1024 ? ((pb.bytes / 1024).toFixed(1) + " KB") : (pb.bytes + " B");
+      const info = document.createElement("span");
+      info.innerHTML = "📄 <strong>" + escHtml(pb.label) + "</strong> · " + pb.lines + "L · " + kb;
+      const viewB = document.createElement("button");
+      viewB.type = "button";
+      viewB.textContent = "View";
+      viewB.addEventListener("click", () => openPastePreviewModal(pb.label + " (" + pb.lines + " lines)", pb.text));
+      const unwB = document.createElement("button");
+      unwB.type = "button";
+      unwB.textContent = "Unwrap";
+      unwB.title = "Insert pasted text directly into input box";
+      unwB.addEventListener("click", () => {
+        promptInput.value = (promptInput.value ? promptInput.value + "\\n" : "") + pb.text;
+        state.pastedTexts.splice(idx, 1);
+        renderPasteStrip();
+        promptInput.focus();
+      });
+      const rmB = document.createElement("button");
+      rmB.type = "button";
+      rmB.textContent = "×";
+      rmB.title = "Remove pasted block";
+      rmB.addEventListener("click", () => {
+        state.pastedTexts.splice(idx, 1);
+        renderPasteStrip();
+      });
+      chip.appendChild(info);
+      chip.appendChild(viewB);
+      chip.appendChild(unwB);
+      chip.appendChild(rmB);
+      pasteStripEl.appendChild(chip);
+    });
+  }
+
+  function addLargePasteBlock(rawText) {
+    state.pasteSeq += 1;
+    const lines = rawText.split(/\\r?\\n/).length;
+    const bytes = rawText.length;
+    state.pastedTexts.push({
+      id: "p-" + state.pasteSeq + "-" + Date.now(),
+      label: "Pasted Text #" + state.pasteSeq,
+      text: rawText,
+      lines,
+      bytes,
+    });
+    renderPasteStrip();
+  }
+
   function sendPrompt() {
     let text = promptInput.value.trim();
-    if (!text || state.streaming || state.syncingProvider) return;
+    const pasted = state.pastedTexts.slice();
+    const imgs = state.attachedImages.slice();
+    if ((!text && !pasted.length && !imgs.length) || state.streaming || state.syncingProvider) return;
     closeAtPopup();
     closeSlashPopup();
-    if (text === "/compact") { promptInput.value = ""; vscode.postMessage({ type: "compactChat" }); return; }
-    if (text === "/undo") { promptInput.value = ""; vscode.postMessage({ type: "undoLastChange" }); return; }
-    if (text === "/workspace") { promptInput.value = ""; vscode.postMessage({ type: "openAgentWorkspace" }); return; }
-    if (text === "/welcome") { promptInput.value = ""; vscode.postMessage({ type: "openWelcome" }); return; }
-    if (text === "/shortcuts") { promptInput.value = ""; vscode.postMessage({ type: "openShortcuts" }); return; }
-    if (text === "/theme") { promptInput.value = ""; vscode.postMessage({ type: "switchTheme" }); return; }
-    if (text === "/rules") { promptInput.value = ""; vscode.postMessage({ type: "openSettingsCenter" }); return; }
-    if (text === "/clear") { promptInput.value = ""; vscode.postMessage({ type: "newChat" }); return; }
-    if (["/models", "/explore", "/improve"].includes(text)) { promptInput.value = ""; switchPanelTab(text.slice(1)); return; }
+    if (!pasted.length && text === "/compact") { promptInput.value = ""; vscode.postMessage({ type: "compactChat" }); return; }
+    if (!pasted.length && text === "/undo") { promptInput.value = ""; vscode.postMessage({ type: "undoLastChange" }); return; }
+    if (!pasted.length && text === "/workspace") { promptInput.value = ""; vscode.postMessage({ type: "openAgentWorkspace" }); return; }
+    if (!pasted.length && text === "/welcome") { promptInput.value = ""; vscode.postMessage({ type: "openWelcome" }); return; }
+    if (!pasted.length && text === "/shortcuts") { promptInput.value = ""; vscode.postMessage({ type: "openShortcuts" }); return; }
+    if (!pasted.length && text === "/theme") { promptInput.value = ""; vscode.postMessage({ type: "switchTheme" }); return; }
+    if (!pasted.length && text === "/rules") { promptInput.value = ""; vscode.postMessage({ type: "openSettingsCenter" }); return; }
+    if (!pasted.length && text === "/clear") { promptInput.value = ""; vscode.postMessage({ type: "newChat" }); return; }
+    if (!pasted.length && ["/models", "/explore", "/improve"].includes(text)) { promptInput.value = ""; switchPanelTab(text.slice(1)); return; }
 
     if (text.startsWith("/team ")) {
       const goal = text.slice(6).trim();
       if (!goal) return;
       promptInput.value = "";
+      state.pastedTexts = [];
+      renderPasteStrip();
       renderTaskSteps([]);
-      createMessageBubble("user", text, "user");
+      createMessageBubble("user", text, "user", pasted);
       setStreaming(true);
       state.activeRawText = "";
-      setTransientStatus("Team Pipeline (Architect+Researcher -> Coder -> Reviewer)...");
+      setTransientStatus("Team Pipeline (Manager+Architect+Researcher -> Coder -> Reviewer)...");
       vscode.postMessage({ type: "startTeam", goal });
       return;
     }
@@ -2443,25 +2940,28 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     for (const [pfx, cfg] of Object.entries(slashMap)) {
       if (text.toLowerCase().startsWith(pfx)) {
         text = text.slice(pfx.length).trim();
-        if (!text) return;
+        if (!text && !pasted.length) return;
         if (cfg.mode) { applyModeUi(cfg.mode); vscode.postMessage({ type: "selectMode", mode: cfg.mode }); }
         if (cfg.role) { applyRoleUi(cfg.role); vscode.postMessage({ type: "selectRole", role: cfg.role }); }
         break;
       }
     }
 
-    const imgs = state.attachedImages.slice();
     state.attachedImages = [];
+    state.pastedTexts = [];
     renderImgStrip();
+    renderPasteStrip();
     renderTaskSteps([]);
     promptInput.value = "";
-    createMessageBubble("user", text + (imgs.length ? "\\n[" + imgs.length + " image(s) attached]" : ""), "user");
+    const bubbleText = (text || (pasted.length ? "Analyze attached pasted content." : "")) + (imgs.length ? "\\n[" + imgs.length + " image(s) attached]" : "");
+    createMessageBubble("user", bubbleText, "user", pasted);
     setStreaming(true);
     state.activeRawText = "";
     if (state.mode === "ask") {
       state.activeBubbleId = createMessageBubble("assistant", "Thinking...", "assistant");
       const wrap = document.getElementById(state.activeBubbleId);
-      if (wrap) wrap.querySelector(".msg-body").classList.add("streaming-cursor");
+      const bEl = wrap && (wrap.querySelector(".msg-md-content") || wrap.querySelector(".msg-body"));
+      if (bEl) bEl.classList.add("streaming-cursor");
     } else {
       state.activeBubbleId = null;
       setTransientStatus(state.mode === "plan" ? "Planning (read-only)..." : "Agent thinking...");
@@ -2471,6 +2971,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     vscode.postMessage({
       type: "sendChat",
       text,
+      pastedBlocks: pasted,
       mode: state.mode,
       role: (roleSel && roleSel.value) || state.role || "coder",
       provider: providerSel.value,
@@ -2513,11 +3014,23 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   function renderHistoryList() {
     if (!historyList) return;
     historyList.innerHTML = "";
-    const list = Array.isArray(state.sessions) ? state.sessions : [];
+    const curWs = (state.currentWorkspace && state.currentWorkspace.path) ? state.currentWorkspace.path.toLowerCase() : "";
+    const q = (state.histQuery || "").trim().toLowerCase();
+    let list = Array.isArray(state.sessions) ? state.sessions.slice() : [];
+    if (state.histScope === "current" && curWs) {
+      list = list.filter((it) => (it.workspacePath || "").toLowerCase() === curWs);
+    }
+    if (q) {
+      list = list.filter((it) =>
+        (it.title || "").toLowerCase().includes(q) ||
+        (it.workspaceName || "").toLowerCase().includes(q) ||
+        (it.role || "").toLowerCase().includes(q)
+      );
+    }
     if (!list.length) {
       const p = document.createElement("div");
       p.className = "hist-meta";
-      p.textContent = "No saved sessions yet.";
+      p.textContent = "No matching conversations yet.";
       historyList.appendChild(p);
       return;
     }
@@ -2539,7 +3052,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       subEl.className = "hist-meta";
       const dt = new Date(item.updatedAt || Date.now());
       const tm = isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      subEl.textContent = (item.mode || "agent").toUpperCase() + " • " + (item.turnCount || 0) + " turns" + (tm ? " • " + tm : "");
+      const wsTag = item.workspaceName ? ("📁 " + item.workspaceName + " • ") : "";
+      subEl.textContent = wsTag + (item.role || item.mode || "agent").toUpperCase() + " • " + (item.turnCount || 0) + " turns" + (tm ? " • " + tm : "");
       info.appendChild(titleEl);
       info.appendChild(subEl);
 
@@ -2548,6 +3062,22 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         histDrawer.classList.remove("open");
         vscode.postMessage({ type: "restoreSession", id: item.id });
       });
+
+      const rightActs = document.createElement("div");
+      rightActs.className = "row";
+      rightActs.style.gap = "4px";
+      if (item.workspacePath && curWs && item.workspacePath.toLowerCase() !== curWs) {
+        const openF = document.createElement("button");
+        openF.textContent = "Folder";
+        openF.title = "Open project folder: " + item.workspacePath;
+        openF.style.padding = "2px 6px";
+        openF.style.fontSize = "10.5px";
+        openF.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          vscode.postMessage({ type: "openSessionFolder", path: item.workspacePath });
+        });
+        rightActs.appendChild(openF);
+      }
 
       const delBtn = document.createElement("button");
       delBtn.textContent = "Del";
@@ -2559,9 +3089,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         if (state.streaming) return;
         vscode.postMessage({ type: "deleteSession", id: item.id });
       });
+      rightActs.appendChild(delBtn);
 
       row.appendChild(info);
-      row.appendChild(delBtn);
+      row.appendChild(rightActs);
       historyList.appendChild(row);
     }
   }
@@ -2587,7 +3118,7 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     const items = Array.isArray(session.items) ? session.items : [];
     for (const it of items) {
       if (it.kind === "message") {
-        const id = createMessageBubble(it.role || "assistant", it.text || "", it.role || "assistant");
+        const id = createMessageBubble(it.role || "assistant", it.text || "", it.role || "assistant", it.pastedBlocks);
         if (it.meta) {
           const wrap = document.getElementById(id);
           if (wrap) wrap.querySelector(".msg-meta").textContent = it.meta;
@@ -2691,6 +3222,19 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   if (messagesEl) {
     messagesEl.addEventListener("click", (ev) => {
+      const fBtn = ev.target && ev.target.closest ? ev.target.closest("[data-open-file]") : null;
+      if (fBtn) {
+        const fp = fBtn.getAttribute("data-open-file") || "";
+        if (fp) vscode.postMessage({ type: "openFileLocation", path: fp, line: 1 });
+        return;
+      }
+      const uLink = ev.target && ev.target.closest ? ev.target.closest("[data-open-url]") : null;
+      if (uLink) {
+        ev.preventDefault();
+        const url = uLink.getAttribute("data-open-url") || "";
+        if (url) vscode.postMessage({ type: "openExternalUrl", url });
+        return;
+      }
       const btn = ev.target && ev.target.closest ? ev.target.closest("[data-code-act]") : null;
       if (!btn) return;
       const act = btn.getAttribute("data-code-act");
@@ -2741,12 +3285,20 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     });
   }
   promptInput.addEventListener("paste", (ev) => {
-    const items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    const cb = ev.clipboardData;
+    if (!cb) return;
+    const items = cb.items ? Array.from(cb.items) : [];
     for (const it of items) {
       if (it.type && it.type.startsWith("image/")) {
         const f = it.getAsFile();
-        if (f) { attachImageFile(f); ev.preventDefault(); break; }
+        if (f) { attachImageFile(f); ev.preventDefault(); return; }
       }
+    }
+    const rawTxt = cb.getData("text/plain") || "";
+    const lineCount = rawTxt ? rawTxt.split(/\\r?\\n/).length : 0;
+    if (rawTxt.length >= 350 || lineCount >= 8) {
+      ev.preventDefault();
+      addLargePasteBlock(rawTxt);
     }
   });
   function updateNativeToolsBtnUi() {
@@ -2827,7 +3379,10 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "providersUpdatedPatch") {
       applyProviderSyncUi(false);
       state.providers = msg.providers || state.providers;
-      if (Array.isArray(msg.roles) && msg.roles.length) state.roles = msg.roles;
+      if (Array.isArray(msg.roles) && msg.roles.length) {
+        state.roles = msg.roles;
+        syncRoleOptionsFromState();
+      }
       if (Array.isArray(msg.keyStatus)) state.keyStatus = msg.keyStatus;
       if (msg.endpoints) {
         epOpenrouter.value = msg.endpoints.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1";
@@ -2907,7 +3462,20 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     } else if (msg.type === "hydrate") {
       applyProviderSyncUi(false);
       state.providers = msg.providers || [];
-      if (Array.isArray(msg.roles) && msg.roles.length) state.roles = msg.roles;
+      if (Array.isArray(msg.roles) && msg.roles.length) {
+        state.roles = msg.roles;
+        syncRoleOptionsFromState();
+      }
+      if (typeof msg.agentsDir === "string" && msg.agentsDir) {
+        state.agentsDir = msg.agentsDir;
+        const lbl = document.getElementById("agents-dir-lbl");
+        if (lbl) lbl.textContent = msg.agentsDir;
+      }
+      if (Array.isArray(msg.allowedFolders)) {
+        state.allowedFolders = msg.allowedFolders;
+        if (typeof renderAllowedFoldersBox === "function") renderAllowedFoldersBox();
+      }
+      if ("currentWorkspace" in msg) state.currentWorkspace = msg.currentWorkspace || null;
       state.keyStatus = msg.keyStatus || [];
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       if (msg.tokenUsage) {
@@ -2984,8 +3552,12 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
       hydrateSavedSession(msg.session);
       renderHistoryList();
+    } else if (msg.type === "foldersUpdated") {
+      state.allowedFolders = Array.isArray(msg.folders) ? msg.folders : [];
+      if (typeof renderAllowedFoldersBox === "function") renderAllowedFoldersBox();
     } else if (msg.type === "sessionsUpdated") {
       if (Array.isArray(msg.sessions)) state.sessions = msg.sessions;
+      if ("currentWorkspace" in msg) state.currentWorkspace = msg.currentWorkspace || null;
       renderHistoryList();
     } else if (msg.type === "favoritesUpdated") {
       state.favorites = Array.isArray(msg.favorites) ? msg.favorites : [];
@@ -3105,6 +3677,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       renderHubStatus(msg.data);
     } else if (msg.type === "hubSearchResult") {
       renderHubResults(msg.data);
+    } else if (msg.type === "hubDetailResult") {
+      renderHubDetail(msg.repo, msg.data);
     } else if (msg.type === "hubFilesResult") {
       renderHubRepoFiles(msg.repo, msg.data);
     } else if (msg.type === "hubActionNotice") {
@@ -3157,7 +3731,8 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
       if (ev.type === "thinking") {
         if (state.mode === "ask" && state.activeBubbleId && !state.activeRawText) {
           const wrap = document.getElementById(state.activeBubbleId);
-          if (wrap) wrap.querySelector(".msg-body").textContent = "Streaming via " + (data.provider || state.provider) + "...";
+          const bEl = wrap && (wrap.querySelector(".msg-md-content") || wrap.querySelector(".msg-body"));
+          if (bEl) bEl.textContent = "Streaming via " + (data.provider || state.provider) + "...";
         } else {
           setTransientStatus("Step " + (data.step || 1) + " • " + (data.mode || state.mode) + " (" + (data.provider || state.provider) + ")");
         }
@@ -3459,12 +4034,40 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     hubNoticeEl.textContent = String(text);
   }
 
+  function switchHubSubtab(sub) {
+    state.hubSubtab = sub === "discover" ? "discover" : "local";
+    if (hubSubtabLocal) hubSubtabLocal.classList.toggle("active", state.hubSubtab === "local");
+    if (hubSubtabDiscover) hubSubtabDiscover.classList.toggle("active", state.hubSubtab === "discover");
+    if (hubPaneLocal) hubPaneLocal.style.display = state.hubSubtab === "local" ? "flex" : "none";
+    if (hubPaneDiscover) hubPaneDiscover.style.display = state.hubSubtab === "discover" ? "flex" : "none";
+  }
+
+  function showHubDiscoverDetail(repoId) {
+    state.hubDetailRepo = repoId;
+    switchHubSubtab("discover");
+    if (hubSearchView) hubSearchView.style.display = "none";
+    if (hubDetailView) hubDetailView.style.display = "flex";
+    if (hubDetailBody) {
+      hubDetailBody.innerHTML = '<div style="color:var(--muted);padding:6px;">Fetching README, architecture &amp; GGUF quantizations for <strong>' + escHtml(repoId) + '</strong>...</div>';
+    }
+    vscode.postMessage({ type: "hubDetail", repo: repoId });
+  }
+
+  function showHubDiscoverSearch() {
+    state.hubDetailRepo = "";
+    if (hubDetailView) hubDetailView.style.display = "none";
+    if (hubSearchView) hubSearchView.style.display = "flex";
+  }
+
   function runHubSearch() {
     if (!hubSearchInput) return;
+    showHubDiscoverSearch();
     const query = hubSearchInput.value.trim() || "qwen2.5";
     const fitOnly = hubFitFilter ? Boolean(hubFitFilter.checked) : true;
+    const cap = state.hubCap || "";
+    const sort = hubSortSel ? hubSortSel.value : "downloads";
     if (hubResultsList) hubResultsList.innerHTML = '<div style="color:var(--muted);">Searching Hugging Face GGUF...</div>';
-    vscode.postMessage({ type: "hubSearch", query, fitOnly });
+    vscode.postMessage({ type: "hubSearch", query, fitOnly, cap, sort });
   }
 
   function renderHubDownloads() {
@@ -3508,6 +4111,28 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
         rBtn.style.fontSize = "10px";
         rBtn.addEventListener("click", () => vscode.postMessage({ type: "hubDownload", payload: j.retryPayload }));
         card.appendChild(rBtn);
+      } else if (j.status === "done") {
+        const doneRow = document.createElement("div");
+        doneRow.className = "row";
+        doneRow.style.justifyContent = "flex-end";
+        doneRow.style.gap = "5px";
+        const useModelId = j.local_id || j.model || j.label;
+        const useNow = document.createElement("button");
+        useNow.className = "primary";
+        useNow.textContent = "Use Locally in Chat";
+        useNow.style.fontSize = "10.5px";
+        useNow.addEventListener("click", () => {
+          vscode.postMessage({ type: "hubUseModel", backend: j.backend, id: useModelId });
+        });
+        const loadNow = document.createElement("button");
+        loadNow.textContent = "Load";
+        loadNow.style.fontSize = "10.5px";
+        loadNow.addEventListener("click", () => {
+          vscode.postMessage({ type: "hubLoadModel", backend: j.backend, id: useModelId, load: true });
+        });
+        doneRow.appendChild(loadNow);
+        doneRow.appendChild(useNow);
+        card.appendChild(doneRow);
       }
       hubDownloadsList.appendChild(card);
     }
@@ -3626,56 +4251,175 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
     }
     for (const m of items) {
       const card = document.createElement("div");
-      card.className = "hub-item";
+      card.className = "hub-item hub-card-click";
       const fitCls = m.fit && m.fit.status === "fits" ? "pill-ok" : (m.fit && m.fit.status === "tight" ? "pill-warn" : "pill-err");
       const capHtml = (m.capabilities || []).map((c) => '<span class="' + (c === "tools" ? "pill-ok" : "pill-info") + '">' + escHtml(c) + "</span>").join("");
-      const smallBadge = m.small_local_warn ? '<span class="pill-warn">&lt;=4B Ask recommended</span>' : "";
+      const mmBadge = m.has_mmproj ? '<span class="pill-info">+mmproj</span>' : "";
+      const smallBadge = m.small_local_warn ? '<span class="pill-warn">&lt;=4B Ask</span>' : "";
       const dlFmt = m.downloads >= 1000 ? (m.downloads / 1000).toFixed(1).replace(/\\.0$/, "") + "k" : String(m.downloads || 0);
 
       card.innerHTML =
-        '<div class="row" style="justify-content:space-between;">' +
+        '<div class="row" style="justify-content:space-between;gap:6px;">' +
         '<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(m.id) + '">' + escHtml(m.name) + "</strong>" +
-        '<span class="pill-info">' + escHtml(m.params_label + " • " + m.quant) + "</span>" +
+        '<span class="pill-info" style="flex-shrink:0;">' + escHtml(m.params_label + " • " + (m.quant_count || 1) + " quants") + "</span>" +
         "</div>" +
-        '<div style="color:var(--muted);font-size:10px;">by ' + escHtml(m.author) + " • ↓ " + escHtml(dlFmt) + " • ★ " + escHtml(String(m.likes || 0)) + "</div>" +
+        '<div style="color:var(--muted);font-size:10.5px;">by ' + escHtml(m.author) + " • ↓ " + escHtml(dlFmt) + " • ★ " + escHtml(String(m.likes || 0)) + (m.last_modified ? " • " + escHtml(m.last_modified) : "") + "</div>" +
         '<div class="hub-badges">' +
         '<span class="' + fitCls + '">' + escHtml((m.fit && m.fit.label) || "?") + "</span>" +
-        capHtml + smallBadge +
-        "</div>";
+        capHtml + mmBadge + smallBadge +
+        "</div>" +
+        '<div class="row" style="justify-content:space-between;font-size:10.5px;color:var(--accent);margin-top:2px;">' +
+        '<span>Click for README, specs &amp; quantizations →</span>' +
+        '</div>';
 
-      const acts = document.createElement("div");
-      acts.className = "hub-actions";
-
-      const pullBtn = document.createElement("button");
-      pullBtn.className = "primary";
-      pullBtn.textContent = m.ollama_tag.length > 22 ? ("Pull (" + m.params_label + " Ollama)") : ("Pull (" + m.ollama_tag + ")");
-      pullBtn.title = "ollama pull " + m.ollama_tag;
-      pullBtn.addEventListener("click", () => {
-        const pl = { backend: "ollama", model: m.ollama_tag, expected_bytes: m.est_bytes || 0, repo: m.id };
-        vscode.postMessage({ type: "hubDownload", payload: pl });
+      card.addEventListener("click", () => {
+        showHubDiscoverDetail(m.id);
       });
-      acts.appendChild(pullBtn);
-
-      const filesBtn = document.createElement("button");
-      filesBtn.textContent = "GGUF Files";
-      const filesSlot = document.createElement("div");
-      filesSlot.className = "hub-files-box";
-      filesSlot.style.display = "none";
-      filesSlot.setAttribute("data-hub-files", m.id);
-      filesBtn.addEventListener("click", () => {
-        if (filesSlot.style.display === "flex") {
-          filesSlot.style.display = "none";
-          return;
-        }
-        filesSlot.style.display = "flex";
-        filesSlot.innerHTML = '<div style="color:var(--muted);">Loading GGUF tree...</div>';
-        vscode.postMessage({ type: "hubFiles", repo: m.id });
-      });
-      acts.appendChild(filesBtn);
-
-      card.appendChild(acts);
-      card.appendChild(filesSlot);
       hubResultsList.appendChild(card);
+    }
+  }
+
+  function renderHubDetail(repo, data) {
+    if (!hubDetailBody || state.hubDetailRepo !== repo) return;
+    if (!data || !data.ok) {
+      hubDetailBody.innerHTML = '<div style="color:#fecaca;">' + escHtml((data && data.error) || "Could not load model details.") + "</div>";
+      return;
+    }
+    state.hubDetailData = data;
+    const dlFmt = data.downloads >= 1000 ? (data.downloads / 1000).toFixed(1).replace(/\\.0$/, "") + "k" : String(data.downloads || 0);
+    const ctxFmt = data.context_length ? (Math.round(data.context_length / 1024) + "K ctx") : "";
+    const mmFiles = Array.isArray(data.mmproj_files) ? data.mmproj_files : [];
+    const defaultMmproj = mmFiles.length ? mmFiles[0].filename : "";
+    const capsHtml = (data.capabilities || []).map((c) => '<span class="' + (c === "tools" ? "pill-ok" : "pill-info") + '">' + escHtml(c) + "</span>").join("");
+
+    let html =
+      '<div style="font-size:13.5px;font-weight:700;word-break:break-word;">' + escHtml(data.id) + "</div>" +
+      '<div style="font-size:11px;color:var(--muted);">by ' + escHtml(data.author || "") + " • ↓ " + escHtml(dlFmt) + " • ★ " + escHtml(String(data.likes || 0)) + (data.license ? " • License: " + escHtml(data.license) : "") + "</div>" +
+      '<div class="hub-badges">' +
+      (data.params_label && data.params_label !== "?" ? '<span class="pill-info">' + escHtml(data.params_label) + "</span>" : "") +
+      (data.architecture ? '<span class="pill-info">' + escHtml(data.architecture) + "</span>" : "") +
+      (ctxFmt ? '<span class="pill-info">' + escHtml(ctxFmt) + "</span>" : "") +
+      capsHtml +
+      "</div>" +
+      (data.base_model ? '<div style="font-size:10.5px;color:var(--muted);">Base: <code>' + escHtml(data.base_model) + "</code></div>" : "");
+
+    if (mmFiles.length) {
+      html += '<label class="row" style="font-size:11px;cursor:pointer;gap:5px;padding-top:2px;"><input id="hub-bundle-mmproj" type="checkbox" checked /><span>Auto-bundle companion vision projector (<code>' + escHtml(mmFiles[0].basename) + "</code>)</span></label>";
+    }
+
+    html += '<div class="drawer-title" style="margin-top:4px;">Available GGUF Quantizations</div>';
+    html += '<div id="hub-detail-files" style="display:flex;flex-direction:column;gap:5px;"></div>';
+
+    if (data.readme) {
+      html += '<div class="drawer-title" style="margin-top:6px;">Model Card / README</div>';
+      html += '<div class="hub-detail-readme">' + renderRichMarkdown(data.readme) + "</div>";
+    } else {
+      html += '<div style="font-size:11px;color:var(--muted);margin-top:4px;">No README.md published in this GGUF repository.</div>';
+    }
+    hubDetailBody.innerHTML = html;
+
+    const filesHost = document.getElementById("hub-detail-files");
+    const filesRaw = Array.isArray(data.files) ? data.files.slice() : [];
+    filesRaw.sort((a, b) => Number(Boolean(b.downloaded)) - Number(Boolean(a.downloaded)) || Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)));
+    if (!filesRaw.length) {
+      if (filesHost) filesHost.innerHTML = '<div style="color:var(--muted);">No .gguf weight files found in repo.</div>';
+      return;
+    }
+    let showAllQuants = false;
+    function drawDetailFiles() {
+      if (!filesHost) return;
+      filesHost.innerHTML = "";
+      const visible = showAllQuants ? filesRaw.slice(0, 16) : filesRaw.slice(0, 3);
+      for (const f of visible) {
+        const row = document.createElement("div");
+        row.className = "hub-item";
+        const sz = f.size_gb ? (f.size_gb >= 1 ? (f.size_gb + " GB") : (Math.round(f.size_bytes / (1024 * 1024)) + " MB")) : "?";
+        const fitCls = f.fit && f.fit.status === "fits" ? "pill-ok" : (f.fit && f.fit.status === "tight" ? "pill-warn" : "pill-err");
+        row.innerHTML =
+          '<div class="row" style="justify-content:space-between;gap:6px;">' +
+          '<span><strong>' + escHtml(f.quant) + '</strong> ' + (f.recommended ? '<span class="pill-ok">Recommended</span>' : "") + (f.downloaded ? ' <span class="pill-ok">Downloaded ✓</span>' : "") + "</span>" +
+          '<span style="color:var(--muted);font-size:11px;">' + escHtml(sz) + "</span>" +
+          "</div>" +
+          '<div class="row" style="justify-content:space-between;gap:6px;">' +
+          '<span style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;">' + escHtml(f.basename) + "</span>" +
+          '<span class="' + fitCls + '">' + escHtml((f.fit && f.fit.label) || "") + "</span>" +
+          "</div>";
+
+        const acts = document.createElement("div");
+        acts.className = "hub-actions";
+        if (f.downloaded) {
+          const useLocalB = document.createElement("button");
+          useLocalB.className = "primary";
+          useLocalB.textContent = "Use in LM Studio";
+          useLocalB.addEventListener("click", () => {
+            switchHubSubtab("local");
+            vscode.postMessage({ type: "hubUseModel", backend: "lmstudio", id: f.basename });
+          });
+          acts.appendChild(useLocalB);
+        } else {
+          const lmB = document.createElement("button");
+          lmB.className = "primary";
+          lmB.textContent = "Download to LM Studio";
+          lmB.addEventListener("click", () => {
+            const chk = document.getElementById("hub-bundle-mmproj");
+            const bundleMm = (chk && chk.checked) ? defaultMmproj : "";
+            vscode.postMessage({
+              type: "hubDownload",
+              payload: { backend: "lmstudio", repo, filename: f.filename, sha256: f.sha256, expected_bytes: f.size_bytes, mmproj_filename: bundleMm },
+            });
+          });
+          acts.appendChild(lmB);
+        }
+        const olTarget = f.ollama_hf_ref || f.ollama_tag;
+        if (olTarget) {
+          const olB = document.createElement("button");
+          olB.textContent = "Pull (Ollama)";
+          olB.title = "ollama pull " + olTarget;
+          olB.addEventListener("click", () => {
+            vscode.postMessage({ type: "hubDownload", payload: { backend: "ollama", model: olTarget, expected_bytes: f.size_bytes } });
+          });
+          acts.appendChild(olB);
+        }
+        row.appendChild(acts);
+        filesHost.appendChild(row);
+      }
+      if (filesRaw.length > 3) {
+        const moreB = document.createElement("button");
+        moreB.type = "button";
+        moreB.style.fontSize = "11px";
+        moreB.style.padding = "3px 8px";
+        moreB.textContent = showAllQuants ? "Show fewer quantizations ▲" : ("Show all " + filesRaw.length + " quantizations ▼");
+        moreB.addEventListener("click", () => {
+          showAllQuants = !showAllQuants;
+          drawDetailFiles();
+        });
+        filesHost.appendChild(moreB);
+      }
+    }
+    drawDetailFiles();
+  }
+
+  function renderAllowedFoldersBox() {
+    const list = document.getElementById("ext-folders-list");
+    if (!list) return;
+    list.innerHTML = "";
+    const folders = Array.isArray(state.allowedFolders) ? state.allowedFolders : [];
+    if (!folders.length) {
+      list.innerHTML = '<div style="font-size:10.5px;color:var(--muted);">No extra external folders granted yet.</div>';
+      return;
+    }
+    for (const fp of folders) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.style.cssText = "justify-content:space-between;font-size:10.5px;border:1px solid var(--border);border-radius:4px;padding:3px 6px;";
+      row.innerHTML = '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + escHtml(fp) + '">📁 ' + escHtml(fp) + "</span>";
+      const rm = document.createElement("button");
+      rm.textContent = "×";
+      rm.style.cssText = "padding:0 5px;font-size:10px;";
+      rm.title = "Revoke folder access";
+      rm.addEventListener("click", () => vscode.postMessage({ type: "removeExternalFolder", folder: fp }));
+      row.appendChild(rm);
+      list.appendChild(row);
     }
   }
 
@@ -3774,14 +4518,60 @@ export function getChatWebviewHtml(nonce: string, defaultProvider: string, defau
   }
   const btnHubRefresh = document.getElementById("btn-hub-refresh");
   if (btnHubRefresh) btnHubRefresh.addEventListener("click", () => vscode.postMessage({ type: "hubStatus" }));
+  if (hubSubtabLocal) hubSubtabLocal.addEventListener("click", () => switchHubSubtab("local"));
+  if (hubSubtabDiscover) hubSubtabDiscover.addEventListener("click", () => switchHubSubtab("discover"));
+  const btnHubGoDiscover = document.getElementById("btn-hub-go-discover");
+  if (btnHubGoDiscover) btnHubGoDiscover.addEventListener("click", () => switchHubSubtab("discover"));
+  const btnHubBack = document.getElementById("btn-hub-back");
+  if (btnHubBack) btnHubBack.addEventListener("click", showHubDiscoverSearch);
+  const btnHubOpenHf = document.getElementById("btn-hub-open-hf");
+  if (btnHubOpenHf) btnHubOpenHf.addEventListener("click", () => {
+    if (state.hubDetailData && state.hubDetailData.hf_url) {
+      vscode.postMessage({ type: "openExternalUrl", url: state.hubDetailData.hf_url });
+    }
+  });
   const btnHubSearch = document.getElementById("btn-hub-search");
   if (btnHubSearch) btnHubSearch.addEventListener("click", runHubSearch);
   if (hubFitFilter) hubFitFilter.addEventListener("change", runHubSearch);
+  if (hubSortSel) hubSortSel.addEventListener("change", runHubSearch);
+  document.querySelectorAll("#hub-cap-chips .hub-chip").forEach((ch) => {
+    ch.addEventListener("click", () => {
+      document.querySelectorAll("#hub-cap-chips .hub-chip").forEach((x) => x.classList.remove("active"));
+      ch.classList.add("active");
+      state.hubCap = ch.getAttribute("data-cap") || "";
+      runHubSearch();
+    });
+  });
   if (hubSearchInput) {
     hubSearchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); runHubSearch(); }
     });
   }
+  const btnHistAll = document.getElementById("btn-hist-all");
+  const btnHistCur = document.getElementById("btn-hist-cur");
+  const histSearchInput = document.getElementById("hist-search-input");
+  if (btnHistAll && btnHistCur) {
+    const _setScope = (sc) => {
+      state.histScope = sc;
+      btnHistAll.className = sc === "all" ? "primary" : "";
+      btnHistCur.className = sc === "current" ? "primary" : "";
+      renderHistoryList();
+    };
+    btnHistAll.addEventListener("click", () => _setScope("all"));
+    btnHistCur.addEventListener("click", () => _setScope("current"));
+  }
+  if (histSearchInput) {
+    histSearchInput.addEventListener("input", () => {
+      state.histQuery = histSearchInput.value || "";
+      renderHistoryList();
+    });
+  }
+  const btnAddExtFolder = document.getElementById("btn-add-ext-folder");
+  if (btnAddExtFolder) btnAddExtFolder.addEventListener("click", () => vscode.postMessage({ type: "addExternalFolder" }));
+  const btnOpenAgentsDir = document.getElementById("btn-open-agents-dir");
+  if (btnOpenAgentsDir) btnOpenAgentsDir.addEventListener("click", () => vscode.postMessage({ type: "openAgentsFolder" }));
+  const btnSyncAgents = document.getElementById("btn-sync-agents");
+  if (btnSyncAgents) btnSyncAgents.addEventListener("click", () => vscode.postMessage({ type: "syncDesktopAgents" }));
   const btnWs = document.getElementById("btn-workspace");
   if (btnWs) btnWs.addEventListener("click", () => vscode.postMessage({ type: "openAgentWorkspace" }));
   const btnCtrl = document.getElementById("btn-control");

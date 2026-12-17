@@ -65,6 +65,8 @@ _DOWNLOADS = {}
 _DL_CANCEL = {}
 _CACHE_LOCK = threading.Lock()
 _SEARCH_CACHE = {}
+_DETAIL_CACHE = {}
+_HW_STATIC_CACHE = {"ts": 0.0, "gpu_name": None, "vram_b": 0, "total_b": 0, "cpus": 2}
 
 
 def _redact_home(text):
@@ -166,8 +168,28 @@ def _find_ollama_cli():
 
 
 def get_hardware_specs():
-    total_b, avail_b = _get_system_memory()
-    gpu_name, vram_b = _get_gpu_info()
+    now = time.time()
+    with _CACHE_LOCK:
+        cached_ok = (now - _HW_STATIC_CACHE["ts"]) < 120.0 and _HW_STATIC_CACHE["total_b"] > 0
+        if cached_ok:
+            total_b = _HW_STATIC_CACHE["total_b"]
+            gpu_name = _HW_STATIC_CACHE["gpu_name"]
+            vram_b = _HW_STATIC_CACHE["vram_b"]
+            cpus = _HW_STATIC_CACHE["cpus"]
+    if cached_ok:
+        _, avail_b = _get_system_memory()
+    else:
+        total_b, avail_b = _get_system_memory()
+        gpu_name, vram_b = _get_gpu_info()
+        cpus = os.cpu_count() or 2
+        with _CACHE_LOCK:
+            _HW_STATIC_CACHE.update({
+                "ts": now,
+                "gpu_name": gpu_name,
+                "vram_b": vram_b,
+                "total_b": total_b,
+                "cpus": cpus,
+            })
     target_disk = _lmstudio_models_dir()
     probe = target_disk if os.path.isdir(target_disk) else os.path.expanduser("~")
     du = shutil.disk_usage(probe)
@@ -184,7 +206,7 @@ def get_hardware_specs():
         "budget_gb": round(eff_budget_b / (1024**3), 2),
         "disk_free_bytes": int(du.free),
         "disk_free_gb": round(du.free / (1024**3), 1),
-        "cpu_count": os.cpu_count() or 2,
+        "cpu_count": cpus,
     }
 
 
@@ -279,9 +301,34 @@ def _suggest_ollama_tag(repo_id, default_quant="Q4_K_M"):
     return f"hf.co/{repo_id}:{q}"
 
 
-def search_hf_gguf(query, limit=16, fit_only=False):
-    q = str(query or "").strip() or "qwen2.5"
-    cache_key = (q.lower(), int(limit))
+def _http_text(url, timeout=10):
+    req = urllib.request.Request(url, headers={"User-Agent": UA_HEADER})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception:
+        return 0, ""
+
+
+def _is_mmproj_file(filename):
+    base = os.path.basename(str(filename or "")).lower()
+    return base.startswith("mmproj") or "-mmproj" in base or "_mmproj" in base
+
+
+def _clean_hf_query(raw):
+    q = str(raw or "").strip()
+    m = re.match(r"^https?://huggingface\.co/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)", q, re.I)
+    if m:
+        return m.group(1)
+    return q
+
+
+def search_hf_gguf(query, limit=18, fit_only=False, capability="", sort_by="downloads"):
+    q = _clean_hf_query(query) or "qwen2.5"
+    sort_field = sort_by if sort_by in ("downloads", "likes", "lastModified") else "downloads"
+    cache_key = (q.lower(), int(limit), sort_field)
     hw = get_hardware_specs()
     items = None
 
@@ -294,9 +341,9 @@ def search_hf_gguf(query, limit=16, fit_only=False):
         qs = urllib.parse.urlencode({
             "search": q,
             "filter": "gguf",
-            "sort": "downloads",
+            "sort": sort_field,
             "direction": "-1",
-            "limit": min(30, max(5, int(limit))),
+            "limit": min(32, max(6, int(limit))),
             "full": "true",
         })
         code, data = _http_json(f"{HF_SEARCH_URL}?{qs}", timeout=12)
@@ -314,7 +361,9 @@ def search_hf_gguf(query, limit=16, fit_only=False):
             author = str(m.get("author") or repo_id.split("/")[0])
             tags = list(m.get("tags") or [])
             params_b = _extract_params_b(repo_id)
-            gguf_files = [str(s.get("rfilename") or "") for s in (m.get("siblings") or []) if str(s.get("rfilename") or "").lower().endswith(".gguf")]
+            all_ggufs = [str(s.get("rfilename") or "") for s in (m.get("siblings") or []) if str(s.get("rfilename") or "").lower().endswith(".gguf")]
+            gguf_files = [fn for fn in all_ggufs if not _is_mmproj_file(fn)] or all_ggufs
+            has_mmproj = any(_is_mmproj_file(fn) for fn in all_ggufs)
             quants = []
             seen_q = set()
             for fn in gguf_files:
@@ -326,6 +375,8 @@ def search_hf_gguf(query, limit=16, fit_only=False):
             pref_file = next((x["filename"] for x in quants if x["quant"] == pref_quant), gguf_files[0] if gguf_files else "")
             est_bytes = _estimate_size_bytes(params_b, pref_quant)
             caps = _detect_capabilities(repo_id, tags)
+            if has_mmproj and "vision" not in caps:
+                caps.append("vision")
             fit = assess_fit(est_bytes, params_b, hw)
             parsed.append({
                 "id": repo_id,
@@ -335,16 +386,20 @@ def search_hf_gguf(query, limit=16, fit_only=False):
                 "params_label": f"{params_b}B" if params_b else "?",
                 "small_local_warn": bool(params_b is not None and params_b <= 4.0),
                 "quant": pref_quant,
+                "quant_count": len(quants),
+                "has_mmproj": has_mmproj,
                 "default_file": pref_file,
                 "quants": quants[:10],
                 "est_bytes": est_bytes,
                 "est_gb": round(est_bytes / (1024**3), 2) if est_bytes else 0,
                 "downloads": int(m.get("downloads") or 0),
                 "likes": int(m.get("likes") or 0),
+                "last_modified": str(m.get("lastModified") or "")[:10],
                 "capabilities": caps,
                 "tool_capable": "tools" in caps,
                 "fit": fit,
                 "ollama_tag": _suggest_ollama_tag(repo_id, pref_quant),
+                "ollama_hf_ref": f"hf.co/{repo_id}:{pref_quant}" if pref_quant and pref_quant != "GGUF" else f"hf.co/{repo_id}",
             })
 
         with _CACHE_LOCK:
@@ -354,27 +409,52 @@ def search_hf_gguf(query, limit=16, fit_only=False):
     out = list(items)
     if fit_only:
         out = [x for x in out if x["fit"]["status"] in ("fits", "tight")]
-    # Requirement 6: sort tool-capable models first, then fits-on-device, then downloads
+    cap = str(capability or "").strip().lower()
+    if cap == "tools":
+        out = [x for x in out if "tools" in (x.get("capabilities") or [])]
+    elif cap == "vision":
+        out = [x for x in out if "vision" in (x.get("capabilities") or [])]
+    elif cap == "reasoning":
+        out = [x for x in out if "reasoning" in (x.get("capabilities") or [])]
+    elif cap == "small":
+        out = [x for x in out if x.get("params_b") is not None and x["params_b"] <= 4.0]
     fit_rank = {"fits": 0, "tight": 1, "unknown": 2, "too_large": 3}
-    out.sort(key=lambda x: (0 if x["tool_capable"] else 1, fit_rank.get(x["fit"]["status"], 2), -x["downloads"]))
+    if sort_field == "downloads":
+        out.sort(key=lambda x: (0 if x["tool_capable"] else 1, fit_rank.get(x["fit"]["status"], 2), -x["downloads"]))
     return {"ok": True, "items": out, "hardware": hw}
+
+
+def _scan_installed_repo_files():
+    root = _lmstudio_models_dir()
+    found = set()
+    if not os.path.isdir(root):
+        return found
+    for rp, _, files in os.walk(root):
+        for fn in files:
+            if fn.lower().endswith(".gguf"):
+                rel = os.path.relpath(os.path.join(rp, fn), root).replace("\\", "/")
+                found.add(rel.lower())
+                found.add(fn.lower())
+    return found
 
 
 def list_repo_gguf_files(repo_id):
     clean = str(repo_id or "").strip().strip("/")
     if not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", clean):
-        return {"ok": False, "error": "Invalid Hugging Face repo ID", "files": []}
+        return {"ok": False, "error": "Invalid Hugging Face repo ID", "files": [], "mmproj_files": []}
     url = f"{HF_API_BASE}/api/models/{clean}/tree/main"
     code, data = _http_json(url, timeout=12)
     if code == 429:
-        return {"ok": False, "error": "Hugging Face rate limit reached (HTTP 429).", "files": []}
+        return {"ok": False, "error": "Hugging Face rate limit reached (HTTP 429).", "files": [], "mmproj_files": []}
     if code != 200 or not isinstance(data, list):
         err = (data or {}).get("error") if isinstance(data, dict) else f"HTTP {code}"
-        return {"ok": False, "error": f"Could not inspect repo files: {err}", "files": []}
+        return {"ok": False, "error": f"Could not inspect repo files: {err}", "files": [], "mmproj_files": []}
 
     hw = get_hardware_specs()
     params_b = _extract_params_b(clean)
+    local_set = _scan_installed_repo_files()
     files = []
+    mmproj_files = []
     for entry in data:
         path = str(entry.get("path") or "")
         if not path.lower().endswith(".gguf"):
@@ -382,27 +462,125 @@ def list_repo_gguf_files(repo_id):
         size_b = int(entry.get("size") or (entry.get("lfs") or {}).get("size") or 0)
         sha256 = str((entry.get("lfs") or {}).get("oid") or "").strip()
         quant = _extract_quant(path)
-        files.append({
+        item = {
             "filename": path,
+            "basename": os.path.basename(path),
             "quant": quant,
             "size_bytes": size_b,
             "size_gb": round(size_b / (1024**3), 2) if size_b else 0,
             "sha256": sha256,
             "fit": assess_fit(size_b, params_b, hw),
+            "recommended": "Q4_K_M" in quant.upper(),
+            "downloaded": os.path.basename(path).lower() in local_set,
             "ollama_tag": _suggest_ollama_tag(clean, quant),
-        })
-    files.sort(key=lambda x: (0 if x["fit"]["status"] == "fits" else 1 if x["fit"]["status"] == "tight" else 2, x["size_bytes"]))
-    return {"ok": True, "repo": clean, "files": files, "hardware": hw}
+            "ollama_hf_ref": f"hf.co/{clean}:{quant}" if quant and quant != "GGUF" else f"hf.co/{clean}",
+        }
+        if _is_mmproj_file(path):
+            mmproj_files.append(item)
+        else:
+            files.append(item)
+    files.sort(key=lambda x: (0 if x["recommended"] else 1, 0 if x["fit"]["status"] == "fits" else 1 if x["fit"]["status"] == "tight" else 2, x["size_bytes"]))
+    return {"ok": True, "repo": clean, "files": files, "mmproj_files": mmproj_files, "hardware": hw}
+
+
+def _strip_frontmatter(md_text):
+    raw = str(md_text or "")
+    m = re.match(r"^---\s*\n([\s\S]*?)\n---\s*\n?", raw)
+    if not m:
+        return raw.strip()
+    return raw[m.end():].strip()
+
+
+def get_model_detail(repo_id):
+    clean = _clean_hf_query(repo_id).strip("/")
+    if not re.match(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", clean):
+        return {"ok": False, "error": "Invalid Hugging Face repo ID"}
+    with _CACHE_LOCK:
+        cached = _DETAIL_CACHE.get(clean.lower())
+        if cached and (time.time() - cached["ts"] < 240):
+            data_out = dict(cached["payload"])
+            local_set = _scan_installed_repo_files()
+            for f in data_out.get("files", []):
+                f["downloaded"] = f["basename"].lower() in local_set
+            return data_out
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_meta = pool.submit(_http_json, f"{HF_API_BASE}/api/models/{clean}", "GET", None, 15)
+        f_tree = pool.submit(list_repo_gguf_files, clean)
+        f_readme = pool.submit(_http_text, f"{HF_API_BASE}/{clean}/raw/main/README.md", 15)
+        m_code, meta = f_meta.result()
+        tree = f_tree.result()
+        r_code, readme_raw = f_readme.result()
+
+    if r_code != 200 or not readme_raw.strip():
+        r2_code, r2_raw = _http_text(f"{HF_API_BASE}/{clean}/resolve/main/README.md", 12)
+        if r2_code == 200 and r2_raw.strip():
+            r_code, readme_raw = r2_code, r2_raw
+
+    if m_code == 429:
+        return {"ok": False, "error": "Hugging Face rate limit reached (HTTP 429). Retry shortly."}
+    if m_code != 200 or not isinstance(meta, dict):
+        return {"ok": False, "error": f"Model metadata unavailable (HTTP {m_code})."}
+
+    card_data = meta.get("cardData") if isinstance(meta.get("cardData"), dict) else {}
+    gguf_info = meta.get("gguf") if isinstance(meta.get("gguf"), dict) else {}
+    tags = list(meta.get("tags") or [])
+    params_b = _extract_params_b(clean)
+    caps = _detect_capabilities(clean, tags)
+    if tree.get("mmproj_files") and "vision" not in caps:
+        caps.append("vision")
+
+    readme_md = _strip_frontmatter(readme_raw if r_code == 200 else "")
+    if len(readme_md) > 28000:
+        readme_md = readme_md[:28000] + "\n\n... [README truncated for fast display — open on Hugging Face for full card]"
+
+    lic = card_data.get("license_name") or card_data.get("license") or next((t.split(":", 1)[1] for t in tags if str(t).startswith("license:")), "see model card")
+    if isinstance(lic, list):
+        lic = ", ".join(str(x) for x in lic)
+    base_model = card_data.get("base_model") or ""
+    if isinstance(base_model, list):
+        base_model = ", ".join(str(x) for x in base_model)
+
+    payload = {
+        "ok": True,
+        "id": clean,
+        "name": clean.split("/")[-1],
+        "author": str(meta.get("author") or clean.split("/")[0]),
+        "hf_url": f"{HF_API_BASE}/{clean}",
+        "params_b": params_b,
+        "params_label": f"{params_b}B" if params_b else "?",
+        "architecture": str(gguf_info.get("architecture") or card_data.get("pipeline_tag") or meta.get("pipeline_tag") or "gguf"),
+        "context_length": int(gguf_info.get("context_length") or 0),
+        "license": str(lic),
+        "base_model": str(base_model),
+        "gated": bool(meta.get("gated")),
+        "downloads": int(meta.get("downloads") or 0),
+        "likes": int(meta.get("likes") or 0),
+        "last_modified": str(meta.get("lastModified") or "")[:10],
+        "capabilities": caps,
+        "files": tree.get("files") or [],
+        "mmproj_files": tree.get("mmproj_files") or [],
+        "hardware": tree.get("hardware") or get_hardware_specs(),
+        "readme": readme_md,
+        "ollama_tag": _suggest_ollama_tag(clean, "Q4_K_M"),
+    }
+    with _CACHE_LOCK:
+        _DETAIL_CACHE[clean.lower()] = {"ts": time.time(), "payload": payload}
+    return payload
 
 
 def _scan_lmstudio_local_ggufs():
     root = _lmstudio_models_dir()
     found = []
+    mmproj_dirs = set()
     if not os.path.isdir(root):
         return found
     for rp, _, files in os.walk(root):
+        if any(fn.lower().endswith(".gguf") and _is_mmproj_file(fn) for fn in files):
+            mmproj_dirs.add(rp)
+    for rp, _, files in os.walk(root):
         for fn in files:
-            if not fn.lower().endswith(".gguf"):
+            if not fn.lower().endswith(".gguf") or _is_mmproj_file(fn):
                 continue
             fp = os.path.join(rp, fn)
             rel = os.path.relpath(fp, root).replace("\\", "/")
@@ -410,7 +588,15 @@ def _scan_lmstudio_local_ggufs():
                 sz = os.path.getsize(fp)
             except OSError:
                 sz = 0
-            found.append({"id": rel, "name": fn, "size": sz, "path_rel": rel, "backend": "lmstudio", "loaded": False})
+            found.append({
+                "id": rel,
+                "name": fn,
+                "size": sz,
+                "path_rel": rel,
+                "backend": "lmstudio",
+                "loaded": False,
+                "has_mmproj": rp in mmproj_dirs,
+            })
     return found
 
 
@@ -437,19 +623,19 @@ def get_hub_status(env=None):
     ol_cli = _find_ollama_cli()
     lms_cli = _find_lms_cli()
 
-    # Probe hardware, Ollama, LM Studio REST, and lms CLI concurrently so cold startup stays fast (~5s vs ~16s)
+    # Probe fast REST endpoints first (~0.2s) instead of stalling 10-25s on cold lms.exe subprocess calls
     with ThreadPoolExecutor(max_workers=5) as pool:
         f_hw = pool.submit(get_hardware_specs)
         f_ol_tags = pool.submit(_http_json, f"{ol_host}/api/tags", "GET", None, 1.2)
+        f_ol_ps = pool.submit(_http_json, f"{ol_host}/api/ps", "GET", None, 1.2)
         f_lm_v1 = pool.submit(_http_json, f"{lm_host}/v1/models", "GET", None, 1.2)
-        f_lms_ps = pool.submit(_lms_run_json, ["ps"], 7)
-        f_lms_ls = pool.submit(_lms_run_json, ["ls"], 7)
+        f_lm_native = pool.submit(_http_json, f"{lm_host}/api/v1/models", "GET", None, 1.5)
 
         hw = f_hw.result()
         code_t, tags_d = f_ol_tags.result()
+        code_p, ps_d = f_ol_ps.result()
         code_lm, lm_v1 = f_lm_v1.result()
-        lms_ps = f_lms_ps.result()
-        lms_ls = f_lms_ls.result()
+        code_lm_nat, lm_native = f_lm_native.result()
 
     # 1. Ollama status + tags + loaded
     ol_running = False
@@ -457,7 +643,6 @@ def get_hub_status(env=None):
     ol_models = []
     if code_t == 200 and isinstance(tags_d, dict):
         ol_running = True
-        code_p, ps_d = _http_json(f"{ol_host}/api/ps", timeout=1.2)
         if code_p == 200 and isinstance(ps_d, dict):
             for pm in ps_d.get("models") or []:
                 nm = str(pm.get("name") or pm.get("model") or "")
@@ -484,7 +669,7 @@ def get_hub_status(env=None):
                 "fit": assess_fit(sz, pb, hw),
             })
 
-    # 2. LM Studio status + loaded + local GGUFs
+    # 2. LM Studio status + loaded + local GGUFs (prefer native HTTP /api/v1/models)
     lm_running = False
     lm_loaded = set()
     lm_models = []
@@ -494,51 +679,99 @@ def get_hub_status(env=None):
             mid = str(m.get("id") or "")
             if mid:
                 lm_loaded.add(mid)
-    if isinstance(lms_ps, list):
-        for pm in lms_ps:
-            pid = str(pm.get("identifier") or pm.get("path") or pm.get("modelKey") or "")
-            if pid:
-                lm_loaded.add(pid)
-                lm_running = True
+
     seen_lm = set()
-    if isinstance(lms_ls, list):
-        for item in lms_ls:
+    if code_lm_nat == 200 and isinstance(lm_native, dict) and isinstance(lm_native.get("models"), list):
+        lm_running = True
+        for item in lm_native["models"]:
             mtype = str(item.get("type") or "").lower()
             if mtype == "embedding":
                 continue
-            mid = str(item.get("modelKey") or item.get("path") or item.get("displayName") or "")
-            if not mid or mid in seen_lm:
+            mid = str(item.get("key") or item.get("display_name") or "")
+            if not mid or mid in seen_lm or _is_mmproj_file(mid):
                 continue
             seen_lm.add(mid)
-            sz = int(item.get("sizeBytes") or 0)
-            pb = _extract_params_b(mid)
+            sz = int(item.get("size_bytes") or 0)
+            p_str = str(item.get("params_string") or "")
+            pb = _extract_params_b(p_str) or _extract_params_b(mid)
+            caps_obj = item.get("capabilities") if isinstance(item.get("capabilities"), dict) else {}
             caps = _detect_capabilities(mid, [str(item.get("architecture") or "")])
-            is_loaded = mid in lm_loaded or str(item.get("path") or "") in lm_loaded
+            if caps_obj.get("trained_for_tool_use") and "tools" not in caps:
+                caps.append("tools")
+            if caps_obj.get("vision") and "vision" not in caps:
+                caps.append("vision")
+            if caps_obj.get("reasoning") and "reasoning" not in caps:
+                caps.append("reasoning")
+            loaded_insts = item.get("loaded_instances") or []
+            is_loaded = bool(loaded_insts) or mid in lm_loaded
+            quant_name = (item.get("quantization") or {}).get("name") if isinstance(item.get("quantization"), dict) else ""
             lm_models.append({
                 "id": mid,
-                "name": str(item.get("displayName") or mid),
+                "name": str(item.get("display_name") or mid),
                 "backend": "lmstudio",
                 "size_bytes": sz,
                 "size_gb": round(sz / (1024**3), 2) if sz else 0,
+                "quant": str(quant_name or _extract_quant(mid)),
                 "loaded": is_loaded,
                 "params_b": pb,
                 "small_local_warn": bool(pb is not None and pb <= 4.0),
-                "tool_capable": "tools" in caps or bool(item.get("trainedForToolUse")),
+                "tool_capable": "tools" in caps,
                 "capabilities": caps,
                 "fit": assess_fit(sz, pb, hw),
             })
 
-    # Include locally downloaded GGUFs if LMS CLI wasn't returned / empty
+    if not lm_models:
+        lms_ls = _lms_run_json(["ls"], 3) if lms_cli else None
+        lms_ps = _lms_run_json(["ps"], 3) if (lms_cli and lms_ls is not None) else None
+        if isinstance(lms_ps, list):
+            for pm in lms_ps:
+                pid = str(pm.get("identifier") or pm.get("path") or pm.get("modelKey") or "")
+                if pid:
+                    lm_loaded.add(pid)
+                    lm_running = True
+        if isinstance(lms_ls, list):
+            for item in lms_ls:
+                mtype = str(item.get("type") or "").lower()
+                if mtype == "embedding":
+                    continue
+                mid = str(item.get("modelKey") or item.get("path") or item.get("displayName") or "")
+                if not mid or mid in seen_lm or _is_mmproj_file(mid):
+                    continue
+                seen_lm.add(mid)
+                sz = int(item.get("sizeBytes") or 0)
+                pb = _extract_params_b(mid)
+                caps = _detect_capabilities(mid, [str(item.get("architecture") or "")])
+                if item.get("trainedForToolUse") and "tools" not in caps:
+                    caps.append("tools")
+                is_loaded = mid in lm_loaded or str(item.get("path") or "") in lm_loaded
+                lm_models.append({
+                    "id": mid,
+                    "name": str(item.get("displayName") or mid),
+                    "backend": "lmstudio",
+                    "size_bytes": sz,
+                    "size_gb": round(sz / (1024**3), 2) if sz else 0,
+                    "quant": _extract_quant(mid),
+                    "loaded": is_loaded,
+                    "params_b": pb,
+                    "small_local_warn": bool(pb is not None and pb <= 4.0),
+                    "tool_capable": "tools" in caps,
+                    "capabilities": caps,
+                    "fit": assess_fit(sz, pb, hw),
+                })
+
     if not lm_models:
         for gg in _scan_lmstudio_local_ggufs():
             pb = _extract_params_b(gg["id"])
             caps = _detect_capabilities(gg["id"])
+            if gg.get("has_mmproj") and "vision" not in caps:
+                caps.append("vision")
             lm_models.append({
                 "id": gg["path_rel"],
                 "name": gg["name"],
                 "backend": "lmstudio",
                 "size_bytes": gg["size"],
                 "size_gb": round(gg["size"] / (1024**3), 2) if gg["size"] else 0,
+                "quant": _extract_quant(gg["name"]),
                 "loaded": gg["id"] in lm_loaded or gg["name"] in lm_loaded,
                 "params_b": pb,
                 "small_local_warn": bool(pb is not None and pb <= 4.0),
@@ -623,8 +856,8 @@ def start_download(opts, hooks=None, env=None):
 
     if backend == "ollama":
         model_tag = str(opts.get("model") or "").strip()
-        if not model_tag or not re.match(r"^[A-Za-z0-9._:/-]+$", model_tag):
-            return False, {"error": "Valid Ollama model tag required (e.g. qwen2.5:1.5b)."}
+        if not model_tag or not re.match(r"^[A-Za-z0-9._:/-]+$", model_tag) or ".." in model_tag:
+            return False, {"error": "Valid Ollama model tag required (e.g. qwen2.5:1.5b or hf.co/user/repo:Q4_K_M)."}
         ol_host = _normalize_ollama_host(env)
         code, _ = _http_json(f"{ol_host}/api/tags", timeout=2.0)
         if code != 200:
@@ -640,6 +873,9 @@ def start_download(opts, hooks=None, env=None):
     job = {
         "id": job_id,
         "backend": backend,
+        "model": opts.get("model") if backend == "ollama" else f"{opts.get('repo')}",
+        "repo": str(opts.get("repo") or ""),
+        "filename": str(opts.get("filename") or ""),
         "label": label,
         "status": "starting",
         "percent": 0,
@@ -770,7 +1006,33 @@ def start_download(opts, hooks=None, env=None):
                     os.remove(part_file)
                     raise RuntimeError(f"Checksum verification failed (expected {expected_sha[:12]}..., got {got_sha[:12]}...)")
             os.replace(part_file, dest_file)
-            job.update({"status": "done", "percent": 100, "completed": os.path.getsize(dest_file), "detail": f"Saved GGUF ({author_dir}/{repo_name}/{os.path.basename(filename)})"})
+            mmproj_fn = str(opts.get("mmproj_filename") or "").strip().lstrip("/")
+            if mmproj_fn and ".." not in mmproj_fn and mmproj_fn.lower().endswith(".gguf"):
+                try:
+                    mm_dest = os.path.realpath(os.path.join(safe_sub, os.path.basename(mmproj_fn)))
+                    if mm_dest.startswith(base_dir + os.sep) and not os.path.isfile(mm_dest):
+                        job.update({"detail": f"Downloading vision projector ({os.path.basename(mmproj_fn)})..."})
+                        _emit_job(hooks, job)
+                        mm_url = f"{HF_API_BASE}/{repo}/resolve/main/{urllib.parse.quote(mmproj_fn)}"
+                        mm_req = urllib.request.Request(mm_url, headers={"User-Agent": UA_HEADER})
+                        with urllib.request.urlopen(mm_req, timeout=600) as mr, open(mm_dest, "wb") as mf:
+                            while True:
+                                if cancel_ev.is_set():
+                                    break
+                                blk = mr.read(262144)
+                                if not blk:
+                                    break
+                                mf.write(blk)
+                except Exception:
+                    pass
+            rel_saved = f"{re.sub(r'[^A-Za-z0-9._-]', '_', author_dir)}/{re.sub(r'[^A-Za-z0-9._-]', '_', repo_name)}/{os.path.basename(filename)}"
+            job.update({
+                "status": "done",
+                "percent": 100,
+                "completed": os.path.getsize(dest_file),
+                "local_id": rel_saved,
+                "detail": f"Ready in LM Studio ({author_dir}/{repo_name}/{os.path.basename(filename)})",
+            })
             _emit_job(hooks, job)
         except urllib.error.HTTPError as e:
             if e.code == 429:
@@ -809,10 +1071,31 @@ def load_or_unload_model(backend, model_id, load=True, env=None):
         return False, f"Ollama {'load' if load else 'unload'} failed: {err}"
 
     if bk == "lmstudio":
+        lm_host = _normalize_lmstudio_host(env)
+        # Try fast native HTTP REST API first (/api/v1/models/load or /unload)
+        nat_code, nat_list = _http_json(f"{lm_host}/api/v1/models", timeout=2.0)
+        resolved_key = mid
+        instance_id = None
+        if nat_code == 200 and isinstance(nat_list, dict):
+            mid_low = mid.lower()
+            for item in nat_list.get("models") or []:
+                k = str(item.get("key") or "")
+                dn = str(item.get("display_name") or "")
+                if k.lower() == mid_low or dn.lower() == mid_low or (k and k.lower() in mid_low):
+                    resolved_key = k
+                    insts = item.get("loaded_instances") or []
+                    if insts and isinstance(insts[0], dict):
+                        instance_id = insts[0].get("id")
+                    break
+            ep = f"{lm_host}/api/v1/models/load" if load else f"{lm_host}/api/v1/models/unload"
+            payload = {"model": resolved_key} if load else {"instance_id": instance_id or resolved_key}
+            lcode, ldata = _http_json(ep, method="POST", body=payload, timeout=60 if load else 12)
+            if lcode == 200:
+                return True, f"LM Studio model '{resolved_key}' {'loaded in memory' if load else 'unloaded'}."
         lms = _find_lms_cli()
         if not lms:
-            return False, "LM Studio CLI ('lms') not found. Load/unload models directly in LM Studio or install LMS CLI."
-        cmd = [lms, "load", mid, "-y"] if load else [lms, "unload", mid]
+            return False, "LM Studio Server/CLI not reachable. Start Local Server on port 1234 in LM Studio."
+        cmd = [lms, "load", resolved_key, "-y"] if load else [lms, "unload", resolved_key]
         try:
             r = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=60,
@@ -820,7 +1103,7 @@ def load_or_unload_model(backend, model_id, load=True, env=None):
             )
             out = _redact_home((r.stdout + r.stderr).strip())
             if r.returncode == 0:
-                return True, out or f"LM Studio model '{mid}' {'loaded' if load else 'unloaded'}."
+                return True, out or f"LM Studio model '{resolved_key}' {'loaded' if load else 'unloaded'}."
             return False, out or f"lms exited with code {r.returncode}"
         except Exception as e:
             return False, _redact_home(str(e))

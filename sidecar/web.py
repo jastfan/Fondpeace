@@ -289,7 +289,8 @@ class WebRuntime:
                 self.state["mode"] = opts["mode"]
             if "role" in opts:
                 r = str(opts["role"] or "coder").strip().lower()
-                self.state["role"] = r if r in agent.AGENT_ROLES else "coder"
+                roles_map = agent.get_agent_roles()
+                self.state["role"] = r if r in roles_map else "coder"
             if "temperature" in opts:
                 self.state["temperature"] = max(0.0, min(1.5, float(opts["temperature"])))
             if "max_out" in opts:
@@ -405,7 +406,7 @@ class WebRuntime:
                 self.proj_ctx = agent.load_project_context(self.root)
                 orchestrator.run_team_pipeline(
                     goal_text, self.history, self.proj_ctx, self.state, self.hooks, self.root,
-                    agent.AGENT_ROLES, agent.tool, agent.load_project_context, agent.run_worktree_coder, agent.run_task,
+                    agent.get_agent_roles(), agent.tool, agent.load_project_context, agent.run_worktree_coder, agent.run_task,
                 )
             except Exception as e:
                 self.broadcast("error", {"message": f"Team error: {e}"})
@@ -447,6 +448,8 @@ class WebRuntime:
             "smart_models": list(g.SMART_MODELS),
             "providers": providers.list_providers_status(),
             "roles": agent.list_agent_roles(),
+            "agents_dir": agent.agents_registry.DESKTOP_AGENTS_DIR,
+            "allowed_folders": agent.load_allowed_folders(),
             "usage": g.usage_summary(),
             "token_usage": dict(self.token_usage),
             "settings": st_copy,
@@ -656,6 +659,20 @@ def make_handler(rt):
                 self._send_json(200, {"current": rt.root, "recent": rt.list_workspaces()})
                 return
 
+            if path == "/api/agents":
+                sync_flag = str((qs.get("sync") or ["0"])[0]).strip() in ("1", "true")
+                agent.get_agent_roles(sync=sync_flag)
+                self._send_json(200, {
+                    "ok": True,
+                    "agents_dir": agent.agents_registry.DESKTOP_AGENTS_DIR,
+                    "roles": agent.list_agent_roles(),
+                })
+                return
+
+            if path == "/api/folders":
+                self._send_json(200, {"ok": True, "folders": agent.load_allowed_folders(), "current": rt.root})
+                return
+
             if path == "/api/search":
                 q = str((qs.get("q") or [""])[0]).strip()
                 if not q:
@@ -752,13 +769,20 @@ def make_handler(rt):
             if path == "/api/hub/search":
                 q = str((qs.get("q") or [""])[0]).strip()
                 fit_only = str((qs.get("fit") or ["0"])[0]).strip().lower() in ("1", "true", "yes")
+                cap = str((qs.get("cap") or [""])[0]).strip()
+                sort_by = str((qs.get("sort") or ["downloads"])[0]).strip()
                 lim = int((qs.get("limit") or ["18"])[0] or 18)
-                self._send_json(200, model_hub.search_hf_gguf(q, limit=lim, fit_only=fit_only))
+                self._send_json(200, model_hub.search_hf_gguf(q, limit=lim, fit_only=fit_only, capability=cap, sort_by=sort_by))
                 return
 
             if path == "/api/hub/files":
                 repo = str((qs.get("repo") or [""])[0]).strip()
                 self._send_json(200, model_hub.list_repo_gguf_files(repo))
+                return
+
+            if path == "/api/hub/detail":
+                repo = str((qs.get("repo") or [""])[0]).strip()
+                self._send_json(200, model_hub.get_model_detail(repo))
                 return
 
             if path == "/api/hub/downloads":
@@ -972,7 +996,8 @@ def make_handler(rt):
                         rt.state["mode"] = body["mode"]
                     if "role" in body:
                         r = str(body["role"] or "coder").strip().lower()
-                        rt.state["role"] = r if r in agent.AGENT_ROLES else "coder"
+                        roles_map = agent.get_agent_roles()
+                        rt.state["role"] = r if r in roles_map else "coder"
                     if "temperature" in body:
                         rt.state["temperature"] = max(0.0, min(1.5, float(body["temperature"])))
                     if "max_out" in body:
@@ -1183,6 +1208,22 @@ def make_handler(rt):
                 model = body.get("model") or None
                 res = providers.test_provider(pid, model=model)
                 self._send_json(200 if res.get("ok") else 400, res)
+                return
+
+            if path == "/api/folders":
+                act = str(body.get("action") or "add").strip().lower()
+                fp = str(body.get("folder") or body.get("path") or "").strip()
+                if act == "remove":
+                    agent.remove_allowed_folder(fp)
+                    self._send_json(200, {"ok": True, "folders": agent.load_allowed_folders()})
+                else:
+                    ok, res_f = agent.save_allowed_folder(fp)
+                    self._send_json(200 if ok else 400, {"ok": ok, "folder": res_f, "folders": agent.load_allowed_folders()})
+                return
+
+            if path == "/api/agents/sync":
+                roles = agent.list_agent_roles() if body.get("read_only") else (agent.get_agent_roles(sync=True) and agent.list_agent_roles())
+                self._send_json(200, {"ok": True, "agents_dir": agent.agents_registry.DESKTOP_AGENTS_DIR, "roles": roles})
                 return
 
             if path == "/api/checkpoints/restore":

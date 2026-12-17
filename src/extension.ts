@@ -1,3 +1,4 @@
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { ChatViewProvider } from "./chatViewProvider";
@@ -50,6 +51,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       trusted: vscode.workspace.isTrusted,
       inlineCompletions: cfgNow.get<boolean>("inlineCompletions", true),
       nativeTools: cfgNow.get<boolean>("nativeTools", false),
+      agentsDir: snap.agentsDir,
+      roles: snap.roles,
     };
   };
   const launcherProvider = new LauncherViewProvider(getLauncherState, async (action, payload) => {
@@ -65,6 +68,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.commands.executeCommand("fondpeace.openSettingsCenter");
     } else if (action === "openExtensionListing") {
       await vscode.commands.executeCommand("fondpeace.openExtensionListing");
+    } else if (action === "openAgentsFolder") {
+      await vscode.commands.executeCommand("fondpeace.openAgentsFolder");
     } else if (action === "launchRole") {
       await chatProvider.launchRole(String(payload?.role || "coder"), String(payload?.starter || ""));
     }
@@ -174,6 +179,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(
     vscode.commands.registerCommand("fondpeace.openChat", () => chatProvider.openPanel()),
+    vscode.commands.registerCommand("fondpeace.openAgentsFolder", async () => {
+      const snap = chatProvider.getStateSnapshot();
+      const target = snap.agentsDir || path.join(os.homedir(), "Desktop", "Fondpeace Agent");
+      try {
+        await vscode.env.openExternal(vscode.Uri.file(target));
+      } catch {
+        await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(target));
+      }
+    }),
     vscode.commands.registerCommand("fondpeace.openExtensionListing", async () => {
       try {
         await vscode.commands.executeCommand("workbench.extensions.search", "@builtin fondpeace");

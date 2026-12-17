@@ -1,8 +1,8 @@
 {
   "name": "fondpeace-agent",
   "displayName": "FondPeace Agent",
-  "description": "FondPeace Agent: AI coding workspace with 10 specialist agents, Composer, Shadow Verification, Semantic Index v2, Worktree Agents, Studio API diff approvals, and Ctrl+K inline edit",
-  "version": "1.0.0",
+  "description": "FondPeace Agent: AI coding workspace with 14 specialist agents (Manager, Cross-Folder, Scraper, Docs & more), LM Studio Model Hub, Global History, Rich Markdown, and Composer",
+  "version": "1.1.0",
   "publisher": "fondpeace",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -45,6 +45,7 @@
     "onView:fondpeace.launcherView",
     "onCommand:fondpeace.openChat",
     "onCommand:fondpeace.openExtensionListing",
+    "onCommand:fondpeace.openAgentsFolder",
     "onCommand:fondpeace.launchRole",
     "onCommand:fondpeace.setApiKey",
     "onCommand:fondpeace.clearApiKeys",
@@ -109,6 +110,10 @@
         "command": "fondpeace.openChat",
         "title": "FondPeace: Open Chat Panel",
         "icon": "$(sparkle)"
+      },
+      {
+        "command": "fondpeace.openAgentsFolder",
+        "title": "FondPeace: Open Desktop Agents Folder"
       },
       {
         "command": "fondpeace.openExtensionListing",
@@ -384,7 +389,10 @@
           "type": "string",
           "default": "coder",
           "enum": [
+            "manager",
             "coder",
+            "cross_folder",
+            "scraper",
             "architect",
             "debugger",
             "refactorer",
@@ -393,6 +401,7 @@
             "security",
             "researcher",
             "planner",
+            "docs",
             "improver"
           ],
           "description": "Default specialist agent role selected in the FondPeace chat panel."

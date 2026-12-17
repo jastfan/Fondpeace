@@ -1,13 +1,14 @@
 import * as crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { getChatWebviewHtml } from "./chatWebviewHtml";
 import { CheckpointManager } from "./checkpointStore";
 import { DiffManager } from "./diffManager";
 import { SecretManager } from "./secrets";
-import { AgentMode, AgentRole, normalizeRole, SessionStore } from "./sessionStore";
+import { AgentMode, AgentRole, normalizeRole, PastedBlockSummary, SessionStore } from "./sessionStore";
 import { readFeatureFlags, SidecarClient, SidecarHealth } from "./sidecarClient";
 import { VscodeToolHost } from "./vscodeTools";
 
@@ -35,6 +36,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
   private cachedTokens = 0;
   private cachedCostUsd = 0;
   private cachedRulesFiles: string[] = [];
+  private cachedRoles: Array<{ id: string; name: string; category?: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }> = [];
+  private cachedAgentsDir = path.join(os.homedir(), "Desktop", "Fondpeace Agent");
+  private cachedAllowedFolders: string[] = [];
   private selDebounce?: NodeJS.Timeout;
   private readonly favStorageKey = "fondpeace.favoriteModels.v1";
   private readonly globalState: vscode.Memento;
@@ -47,6 +51,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     tokens: number;
     approvalPolicy: string;
     rulesFiles: string[];
+    agentsDir?: string;
+    roles?: Array<{ id: string; name: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }>;
   }>();
   public readonly onStateChanged = this.onStateChangedEmitter.event;
 
@@ -67,7 +73,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     this.selectedMode = m === "plan" || m === "ask" ? m : "agent";
     this.selectedRole = normalizeRole(cfg.get<string>("defaultRole", "coder"));
 
-    this.store = new SessionStore(context.workspaceState, this.selectedProvider, this.selectedMode);
+    const initWsPath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || "";
+    this.store = new SessionStore(context.globalState, this.selectedProvider, this.selectedMode, context.workspaceState, initWsPath);
     const active = this.store.getActiveSession();
     if (active.items.length > 0) {
       this.selectedProvider = active.provider || this.selectedProvider;
@@ -139,6 +146,15 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       vscode.workspace.onDidGrantWorkspaceTrust(() => {
         this.post({ type: "workspaceTrustChanged", trusted: true });
         this.emitStateChanged();
+      }),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        const wsNow = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || "";
+        this.store.setCurrentWorkspacePath(wsNow);
+        this.post({
+          type: "sessionsUpdated",
+          sessions: this.store.listSummaries(),
+          currentWorkspace: wsNow ? { path: wsNow, name: path.basename(wsNow) } : null,
+        });
       })
     );
   }
@@ -207,6 +223,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     costUsd: number;
     approvalPolicy: string;
     rulesFiles: string[];
+    agentsDir: string;
+    roles: Array<{ id: string; name: string; category?: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }>;
   } {
     const approvalPolicy = vscode.workspace.getConfiguration("fondpeace").get<string>("approvalPolicy", "manual-writes") || "manual-writes";
     return {
@@ -218,6 +236,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       costUsd: this.cachedCostUsd,
       approvalPolicy,
       rulesFiles: this.cachedRulesFiles.slice(),
+      agentsDir: this.cachedAgentsDir,
+      roles: this.cachedRoles.slice(),
     };
   }
 
@@ -284,20 +304,34 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       void vscode.window.showWarningMessage("Wait for active task to finish before changing mode/role.");
       return;
     }
+    const rolePicks: Array<{ label: string; description: string; kindType: "mode" | "role"; value: string }> = (this.cachedRoles.length
+      ? this.cachedRoles.map((r) => ({
+          label: `Role: ${r.name}`,
+          description: r.summary || r.access || "",
+          kindType: "role" as const,
+          value: r.id,
+        }))
+      : [
+          { label: "Role: Manager (Coordinator)", description: "Orchestrates phases, specialists & cross-folder access", kindType: "role" as const, value: "manager" },
+          { label: "Role: Coder", description: "Autonomous coder & minimal diffs", kindType: "role" as const, value: "coder" },
+          { label: "Role: Cross-Folder Navigator", description: "Access & compare external local folders", kindType: "role" as const, value: "cross_folder" },
+          { label: "Role: Web Scraper", description: "Structured HTML/table/link/JSON-LD extraction", kindType: "role" as const, value: "scraper" },
+          { label: "Role: Architect (RO)", description: "Read-only system architecture & boundaries", kindType: "role" as const, value: "architect" },
+          { label: "Role: Debugger", description: "Diagnostics & root-cause bug fixer", kindType: "role" as const, value: "debugger" },
+          { label: "Role: Refactorer", description: "Clean-code refactor & helper extraction", kindType: "role" as const, value: "refactorer" },
+          { label: "Role: Tester", description: "Targeted unit & integration test engineer", kindType: "role" as const, value: "tester" },
+          { label: "Role: Reviewer (RO)", description: "Read-only diff/code/security reviewer", kindType: "role" as const, value: "reviewer" },
+          { label: "Role: Security Auditor (RO)", description: "Read-only secrets, injection & path safety audit", kindType: "role" as const, value: "security" },
+          { label: "Role: Researcher (RO)", description: "Read-only codebase researcher", kindType: "role" as const, value: "researcher" },
+          { label: "Role: Planner (RO)", description: "Read-only step-by-step roadmap planner", kindType: "role" as const, value: "planner" },
+          { label: "Role: Docs & Reporter", description: "Grounded docs, API guides & Markdown reports", kindType: "role" as const, value: "docs" },
+          { label: "Role: Self-Improver", description: "Audit logs & propose approval-only .fondpeace/rules.md", kindType: "role" as const, value: "improver" },
+        ]);
     const picks: Array<{ label: string; description: string; kindType: "mode" | "role"; value: string }> = [
       { label: "Mode: Agent", description: "Autonomous Studio tools + diff approval cards", kindType: "mode", value: "agent" },
       { label: "Mode: Plan (Read-Only)", description: "Read-only exploration & roadmap + handoff button", kindType: "mode", value: "plan" },
       { label: "Mode: Ask (Q&A)", description: "Direct streaming Q&A + Smart Apply Diff on code blocks", kindType: "mode", value: "ask" },
-      { label: "Role: Coder", description: "Autonomous coder & minimal diffs", kindType: "role", value: "coder" },
-      { label: "Role: Architect (RO)", description: "Read-only system architecture & boundaries", kindType: "role", value: "architect" },
-      { label: "Role: Debugger", description: "Diagnostics & root-cause bug fixer", kindType: "role", value: "debugger" },
-      { label: "Role: Refactorer", description: "Clean-code refactor & helper extraction", kindType: "role", value: "refactorer" },
-      { label: "Role: Tester", description: "Targeted unit & integration test engineer", kindType: "role", value: "tester" },
-      { label: "Role: Reviewer (RO)", description: "Read-only diff/code/security reviewer", kindType: "role", value: "reviewer" },
-      { label: "Role: Security Auditor (RO)", description: "Read-only secrets, injection & path safety audit", kindType: "role", value: "security" },
-      { label: "Role: Researcher (RO)", description: "Read-only codebase researcher", kindType: "role", value: "researcher" },
-      { label: "Role: Planner (RO)", description: "Read-only step-by-step roadmap planner", kindType: "role", value: "planner" },
-      { label: "Role: Self-Improver", description: "Audit logs & propose approval-only .fondpeace/rules.md", kindType: "role", value: "improver" },
+      ...rolePicks,
     ];
     const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Select FondPeace Agent Mode or Specialist Role" });
     if (!picked) return;
@@ -742,11 +776,24 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.cachedTokens = Number((health.token_usage as { total?: number } | undefined)?.total ?? this.cachedTokens ?? 0);
       this.cachedCostUsd = Number(hRec.cost_usd ?? this.cachedCostUsd ?? 0);
       this.cachedRulesFiles = Array.isArray(health.rules_files) ? health.rules_files : [];
+      if (Array.isArray(health.roles) && health.roles.length) {
+        this.cachedRoles = health.roles as typeof this.cachedRoles;
+      }
+      if (typeof hRec.agents_dir === "string" && hRec.agents_dir) {
+        this.cachedAgentsDir = hRec.agents_dir;
+      }
+      if (Array.isArray(hRec.allowed_folders)) {
+        this.cachedAllowedFolders = hRec.allowed_folders.map(String);
+      }
+      const wsPath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || "";
       this.emitStateChanged();
       this.post({
         type: "hydrate",
         providers: health.providers || [],
         roles: health.roles || [],
+        agentsDir: this.cachedAgentsDir,
+        allowedFolders: this.cachedAllowedFolders,
+        currentWorkspace: wsPath ? { path: wsPath, name: path.basename(wsPath) } : null,
         keyStatus,
         endpoints,
         tokenUsage: health.token_usage || null,
@@ -807,7 +854,36 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "sendChat") {
-      const text = String(msg.text || "").trim();
+      const typedText = String(msg.text || "").trim();
+      const rawPasted = Array.isArray(msg.pastedBlocks) ? msg.pastedBlocks : [];
+      const cleanPastedFull: Array<{ id: string; label: string; text: string; lines: number; bytes: number }> = rawPasted
+        .filter((b: unknown): b is Record<string, unknown> => Boolean(b && typeof b === "object" && typeof (b as { text?: unknown }).text === "string"))
+        .map((b, idx) => {
+          const txt = String(b.text || "");
+          const lines = Number(b.lines || (txt ? txt.split(/\r?\n/).length : 0));
+          const bytes = Number(b.bytes || Buffer.byteLength(txt, "utf8"));
+          return {
+            id: String(b.id || `paste-${idx + 1}`),
+            label: String(b.label || `Pasted Text #${idx + 1}`),
+            text: txt,
+            lines,
+            bytes,
+          };
+        })
+        .slice(0, 8);
+      const pastedPayloadText = cleanPastedFull
+        .map((b) => `[${b.label} · ${b.lines} lines · ${(b.bytes / 1024).toFixed(1)} KB]\n\`\`\`\n${b.text}\n\`\`\``)
+        .join("\n\n");
+      const text = [typedText, pastedPayloadText].filter(Boolean).join("\n\n").trim();
+      const displayTitle = typedText || (cleanPastedFull[0] ? `${cleanPastedFull[0].label} (${cleanPastedFull[0].lines} lines)` : "Chat");
+      const pastedSummaries: PastedBlockSummary[] = cleanPastedFull.map((b) => ({
+        id: b.id,
+        label: b.label,
+        lines: b.lines,
+        bytes: b.bytes,
+        preview: b.text.slice(0, 320),
+      }));
+
       const provider = String(msg.provider || this.selectedProvider || "lmstudio").trim();
       const model = String(msg.model || "auto").trim();
       const modeRaw = String(msg.mode || this.selectedMode || "agent").trim().toLowerCase();
@@ -820,7 +896,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       this.selectedModel = model;
       this.selectedMode = mode;
       this.selectedRole = role;
-      this.store.recordUserPrompt(text, mode, provider, model, role);
+      this.store.recordUserPrompt(text, mode, provider, model, role, displayTitle, pastedSummaries, typedText);
       this.post({ type: "sessionsUpdated", sessions: this.store.listSummaries() });
 
       const activePayload = activeContextEnabled ? this.getActiveEditorPayload(true).context : null;
@@ -1075,13 +1151,101 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
       try {
         const q = encodeURIComponent(String(msg.query || ""));
         const fit = msg.fitOnly ? "1" : "0";
-        const data = await this.sidecar.request("GET", `/api/hub/search?q=${q}&fit=${fit}&limit=18`, undefined, 25000);
+        const cap = encodeURIComponent(String(msg.cap || ""));
+        const sort = encodeURIComponent(String(msg.sort || "downloads"));
+        const data = await this.sidecar.request("GET", `/api/hub/search?q=${q}&fit=${fit}&cap=${cap}&sort=${sort}&limit=18`, undefined, 25000);
         this.post({ type: "hubSearchResult", data });
       } catch (err) {
         this.post({
           type: "hubSearchResult",
           data: { ok: false, error: err instanceof Error ? err.message : String(err), items: [] },
         });
+      }
+      return;
+    }
+
+    if (t === "hubDetail") {
+      const repo = String(msg.repo || "").trim();
+      try {
+        const data = await this.sidecar.request("GET", `/api/hub/detail?repo=${encodeURIComponent(repo)}`, undefined, 30000);
+        this.post({ type: "hubDetailResult", repo, data });
+      } catch (err) {
+        this.post({
+          type: "hubDetailResult",
+          repo,
+          data: { ok: false, error: err instanceof Error ? err.message : String(err) },
+        });
+      }
+      return;
+    }
+
+    if (t === "openAgentsFolder") {
+      await vscode.commands.executeCommand("fondpeace.openAgentsFolder");
+      return;
+    }
+
+    if (t === "syncDesktopAgents") {
+      try {
+        const res = await this.sidecar.request<{
+          ok?: boolean;
+          agents_dir?: string;
+          roles?: Array<{ id: string; name: string; category?: string; access?: string; read_only?: boolean; cross_folder?: boolean; summary?: string; starter?: string }>;
+        }>("POST", "/api/agents/sync", {}, 8000);
+        if (Array.isArray(res.roles)) this.cachedRoles = res.roles;
+        if (res.agents_dir) this.cachedAgentsDir = res.agents_dir;
+        this.emitStateChanged();
+        await this.refreshHydration();
+      } catch {
+        // Ignore offline errors
+      }
+      return;
+    }
+
+    if (t === "openSessionFolder") {
+      const fp = String(msg.path || "").trim();
+      if (fp && fs.existsSync(fp)) {
+        await vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(fp), { forceNewWindow: false });
+      } else {
+        this.post({ type: "chatError", message: `Project folder not found on disk: ${fp || "(none)"}` });
+      }
+      return;
+    }
+
+    if (t === "addExternalFolder") {
+      let folderPath = String(msg.folder || "").trim();
+      if (!folderPath) {
+        const picked = await vscode.window.showOpenDialog({
+          canSelectFolders: true,
+          canSelectFiles: false,
+          canSelectMany: false,
+          openLabel: "Allow Folder for Cross-Folder Agents",
+        });
+        if (!picked || !picked[0]) return;
+        folderPath = picked[0].fsPath;
+      }
+      try {
+        const res = await this.sidecar.request<{ ok?: boolean; folders?: string[]; folder?: string }>("POST", "/api/folders", { action: "add", folder: folderPath }, 8000);
+        if (Array.isArray(res.folders)) {
+          this.cachedAllowedFolders = res.folders;
+          this.post({ type: "foldersUpdated", folders: res.folders });
+        }
+      } catch (err) {
+        this.post({ type: "chatError", message: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (t === "removeExternalFolder") {
+      const folderPath = String(msg.folder || "").trim();
+      if (!folderPath) return;
+      try {
+        const res = await this.sidecar.request<{ ok?: boolean; folders?: string[] }>("POST", "/api/folders", { action: "remove", folder: folderPath }, 8000);
+        if (Array.isArray(res.folders)) {
+          this.cachedAllowedFolders = res.folders;
+          this.post({ type: "foldersUpdated", folders: res.folders });
+        }
+      } catch {
+        // Ignore errors
       }
       return;
     }
@@ -1291,11 +1455,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
 
     if (t === "openFileLocation") {
-      const rel = String(msg.path || "").trim();
-      const line = Math.max(1, Number(msg.line || 1));
+      let rel = String(msg.path || "").trim();
+      let line = Math.max(1, Number(msg.line || 1));
+      const lnMatch = /^(.*?)(?::(\d+)|#L(\d+)(?:-L?\d+)?)$/i.exec(rel);
+      if (lnMatch && lnMatch[1]) {
+        rel = lnMatch[1];
+        line = Math.max(1, Number(lnMatch[2] || lnMatch[3] || line));
+      }
       if (!rel) return;
       try {
-        const { uri } = this.toolHost.resolveSafeUri(rel);
+        const { uri } = this.toolHost.resolveSafeUri(rel, true, this.store.getKnownWorkspacePaths());
         const doc = await vscode.workspace.openTextDocument(uri);
         const ed = await vscode.window.showTextDocument(doc, { preview: false });
         const pos = new vscode.Position(Math.min(Math.max(0, line - 1), Math.max(0, doc.lineCount - 1)), 0);
