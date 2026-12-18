@@ -2,6 +2,7 @@
 .vscodeignore
 .gitignore
 .github/**
+assets/**
 src/**
 sidecar/**
 scripts/**

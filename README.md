@@ -13,6 +13,20 @@
   </p>
 </div>
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/fondpeace-demo.gif" alt="FondPeace Live Demo Walkthrough" width="100%" />
+</p>
+
+## Visual Walkthrough (Local AI &bull; 27 APIs &bull; 20 Agents &bull; Autonomous Scout)
+
+| 20 Specialist Agents &amp; Multi-Agent IDE | Offline Local Models (Ollama / GGUF) + 27 APIs |
+| :---: | :---: |
+| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png" alt="FondPeace 20 Specialist Agents & Diff Review" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png" alt="Local Ollama, LM Studio, GGUF & 27 APIs" width="420" /></a> |
+| **Autonomous GitHub &amp; `AGENTS.md` Scout** | **Executable Python CLI (`~/Desktop/FondPeace/*.py`)** |
+| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png" alt="Autonomous GitHub & AGENTS.md Scout" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-python-cli.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-python-cli.png" alt="20 Executable Desktop Python Agents" width="420" /></a> |
+
+> Download crisp HD demo video (`fondpeace-demo.mp4`): [Watch / Download MP4](https://github.com/jastfan/Fondpeace/releases/download/v1.2.0/fondpeace-demo.mp4)
+
 ---
 
 ## Choose How You Want to Run FondPeace
