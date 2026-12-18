@@ -17,15 +17,17 @@
   <img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/fondpeace-demo.gif" alt="FondPeace Live Demo Walkthrough" width="100%" />
 </p>
 
-## Visual Walkthrough (Local AI &bull; 27 APIs &bull; 20 Agents &bull; Autonomous Scout)
+## Visual Showcase (Intro &bull; Setup &bull; Beyond Coding &bull; Live IDE &amp; Local AI)
 
-| 20 Specialist Agents &amp; Multi-Agent IDE | Offline Local Models (Ollama / GGUF) + 27 APIs |
+| Welcome Intro &amp; 20-Agent Office | 60-Second How to Setup Guide |
 | :---: | :---: |
-| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png" alt="FondPeace 20 Specialist Agents & Diff Review" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png" alt="Local Ollama, LM Studio, GGUF & 27 APIs" width="420" /></a> |
-| **Autonomous GitHub &amp; `AGENTS.md` Scout** | **Executable Python CLI (`~/Desktop/FondPeace/*.py`)** |
-| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png" alt="Autonomous GitHub & AGENTS.md Scout" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-python-cli.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-python-cli.png" alt="20 Executable Desktop Python Agents" width="420" /></a> |
+| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-00-intro.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-00-intro.png" alt="FondPeace Intro & 20-Agent Team Overview" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-05-how-to-setup.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-05-how-to-setup.png" alt="How to Setup FondPeace in 3 Steps" width="420" /></a> |
+| **Beyond Coding: Research, Scraping, SQL &amp; Docs** | **20 Specialist Agents &amp; Live IDE Orchestration** |
+| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-06-beyond-coding.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-06-beyond-coding.png" alt="Beyond Coding AI Office Workflows" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-studio-agents.png" alt="FondPeace 20 Specialist Agents & Diff Review" width="420" /></a> |
+| **Offline Local Models (Ollama / GGUF) + 27 APIs** | **Autonomous GitHub Scout &amp; Python CLI (`~/Desktop/FondPeace`)** |
+| <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-local-api-models.png" alt="Local Ollama, LM Studio, GGUF & 27 APIs" width="420" /></a> | <a href="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png"><img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-github-scout.png" alt="Autonomous GitHub & AGENTS.md Scout" width="420" /></a> |
 
-> Download crisp HD demo video (`fondpeace-demo.mp4`): [Watch / Download MP4](https://github.com/jastfan/Fondpeace/releases/download/v1.2.0/fondpeace-demo.mp4)
+> Watch full HD demo video (`fondpeace-demo.mp4`): [Watch / Download MP4](https://github.com/jastfan/Fondpeace/releases/download/v1.2.0/fondpeace-demo.mp4) &bull; Desktop CLI Preview: [See `~/Desktop/FondPeace/*.py` Screenshot](https://raw.githubusercontent.com/jastfan/Fondpeace/master/assets/demo-python-cli.png)
 
 ---
 
@@ -59,6 +61,9 @@ curl -fsSL https://raw.githubusercontent.com/jastfan/Fondpeace/master/scripts/in
 2. Open **VS Code / Cursor / VSCodium** -> press **`Ctrl+Shift+X`** (Extensions).
 3. Click **`...`** (top-right of Extensions sidebar) -> **Install from VSIX...** -> pick the downloaded `.vsix`.
 4. Press **`Ctrl+L`** to open **FondPeace**.
+
+> [!WARNING]
+> **Windows Users:** Do **NOT** double-click `.vsix` directly in Windows File Explorer — Windows links `.vsix` to Microsoft Visual Studio Installer (`VSIXInstaller.exe`), which fails with `"One or more extensions are for Visual Studio Code"`. Always run the **PowerShell command** above OR install inside VS Code via **Extensions -> `...` -> Install from VSIX...** (or `code --install-extension path\to\fondpeace-agent.vsix`).
 
 ### Option C: Full Desktop IDE (FondPeace Studio)
 Want everything pre-configured out of the box? Download **`FondPeace StudioUserSetup-x64-*.exe`** from **[FondPeace Studio Releases](https://github.com/jastfan/Fondpeace-studio/releases/latest)** and run the installer.
