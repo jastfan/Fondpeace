@@ -27,5 +27,4 @@ npm run compile
 npm run package
 ```
 
-- Automated CI & Marketplace workflows live under `.github/workflows/ci-extension.yml` and `.github/workflows/publish-extension.yml`.
-- See [PUBLISHING.md](./PUBLISHING.md) for why standard Microsoft VS Code search needs `VSCE_PAT`, how Open VSX (`OVSX_PAT`) feeds Cursor / VSCodium / FondPeace Studio, and local VSIX sideloading steps.
+- Automated CI & Marketplace workflows live under `.github/workflows/ci-extension.yml` and `.github/workflows/publish-extension.yml` (VS Code Marketplace + Open VSX + GitHub Releases).

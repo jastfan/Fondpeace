@@ -1,9 +1,12 @@
 .vscode/**
 .vscodeignore
 .gitignore
+.github/**
 src/**
 sidecar/**
 scripts/**
+docs/**
+PUBLISHING.md
 tsconfig.json
 node_modules/**
 **/*.map
@@ -11,3 +14,4 @@ node_modules/**
 *.vsix
 **/.env*
 **/__pycache__/**
+**/artifacts/**

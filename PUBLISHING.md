@@ -1,48 +1,77 @@
-# Publishing & Repository Guide — FondPeace Extension
+# FondPeace Publishing Guide (December 2026)
 
-## Why `fondpeace` Doesn't Appear Yet in Standard Microsoft VS Code Search
-
-- **Inside FondPeace Studio:** `FondPeace` is bundled directly and surfaced locally inside the IDE's built-in extension search.
-- **Inside standard Microsoft VS Code:** VS Code queries **Microsoft's online Visual Studio Marketplace** (`marketplace.visualstudio.com`), whereas Open VSX (`open-vsx.org`) powers Cursor, Windsurf, VSCodium, and FondPeace Studio. Until a publisher uploads `fondpeace-agent-*.vsix` to those two online registries, searching `"fondpeace"` in stock VS Code will return empty results.
-
----
-
-## How Leading AI Coding Tools Structure Repos & Distribution
-
-| Product | Architecture | GitHub Repositories | Extension Publishing |
-| --- | --- | --- | --- |
-| **Cline / Continue** | Extension-first (runs inside VS Code, Cursor, Windsurf, VSCodium, FondPeace Studio) | Dedicated extension repo (`cline/cline`, `continuedev/continue`) | Publishes `.vsix` to **both** VS Marketplace (`VSCE_PAT`) and Open VSX (`OVSX_PAT`) |
-| **Cursor / Windsurf** | Full AI IDE fork of VS Code + bundled AI capabilities | Private/dedicated IDE repo + release binaries | Points IDE search to **Open VSX** (MS ToU forbids forks using MS Marketplace directly) and distributes desktop installers via Releases + auto-updater |
-| **FondPeace (Current Setup)** | **2 Clean Repositories** | 1. **`jastfan/Fondpeace`** (Extension + Sidecar + Desktop `.py` Agents)<br>2. **`jastfan/Fondpeace-studio`** (Full AI IDE Binaries & Windows/Mac/Linux Installers) | Publishes `fondpeace-agent-*.vsix` to **both** VS Marketplace & Open VSX AND bundles cleanly in **`Fondpeace-studio`** Releases |
+Every distribution channel is separate, clean, and uses one identity:
+- **Brand / Extension ID:** `fondpeace.fondpeace-agent` (`displayName: "FondPeace"`)
+- **Extension Repo:** `https://github.com/jastfan/Fondpeace`
+- **Custom IDE Repo:** `https://github.com/jastfan/Fondpeace-studio`
 
 ---
 
-## Automated vs. Manual Setup Checklist
+## 1. Visual Studio Code Marketplace (Microsoft VS Code Users)
 
-### Already Automated in This Repo
-- Valid extension manifest (`publisher: "fondpeace"`, `name: "fondpeace-agent"`, `icon: "media/icon.png"`).
-- `npm run package` -> `fondpeace-agent-*.vsix` standalone bundler.
-- `.github/workflows/ci-extension.yml` -> compiles TypeScript, checks all Python sidecar modules + Desktop `.py` agent generation, uploads `.vsix` artifact.
-- `.github/workflows/publish-extension.yml` -> creates GitHub Releases and automatically publishes to VS Code Marketplace & Open VSX whenever `VSCE_PAT` / `OVSX_PAT` secrets exist and you push a tag (`git tag v1.2.1 && git push --tags`).
+**URL:** https://marketplace.visualstudio.com/manage  
+**Account to use:** Personal Microsoft Account tied to your permanent personal Gmail (the same Gmail linked with GitHub; avoid school/work emails).
 
-### Manual Steps You Control (Account / Secret / Repo Renaming)
+### Setup Steps
+1. Open https://marketplace.visualstudio.com/manage -> Sign in -> **Create publisher**:
+   - **Name:** `FondPeace`
+   - **ID:** `fondpeace` (must match `"publisher": "fondpeace"` in `package.json`)
+2. Open Azure DevOps (https://dev.azure.com) with the **same Microsoft account** -> top-right User Settings -> **Personal access tokens** -> **+ New Token**:
+   - **Organization:** `All accessible organizations`
+   - **Scopes:** Custom defined -> **Marketplace** -> check **Manage**
+   - Copy the token (`VSCE_PAT`). *(Note: Microsoft retires global PATs on Jan 27, 2027 — this repo's publish workflow also supports OIDC `--oidc` via `@vscode/vsce@latest` once you add a Trusted Publishing policy in Marketplace settings.)*
+3. Add `VSCE_PAT` in GitHub Repo (`jastfan/Fondpeace` -> Settings -> Secrets and variables -> Actions -> New repository secret).
 
-1. **Repo Visibility Before Public Launch:**
-   - Currently `jastfan/Fondpeace-studio` is **Public**, while `jastfan/Fondpeace` is **Private**.
-   - Keep `jastfan/Fondpeace` **Private** while iterating privately, OR switch it to **Public** before Marketplace submission so public Marketplace homepage/issues links work and GitHub Actions gets unlimited free CI minutes.
-2. **Create Publisher & Personal Access Tokens (Which Account to Use?):**
-   - **Open VSX (`OVSX_PAT`):** Sign in at [open-vsx.org](https://open-vsx.org/) directly using **your exact `jastfan` GitHub account** (`Continue with GitHub`) -> Create Namespace **`fondpeace`** -> Settings -> Access Tokens -> Generate Token.
-   - **Visual Studio Marketplace (`VSCE_PAT`):** Open [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) using your **Microsoft account** (use the same Gmail / personal email or create a Microsoft login tied to your GitHub Gmail — **avoid school/college work emails** that expire!). Create Publisher ID **`fondpeace`**, then go to Azure DevOps -> User Settings -> Personal Access Tokens -> Organization: **All accessible organizations** -> Scope: **Marketplace -> Manage**.
-3. **Add Secrets to GitHub Actions (`jastfan/Fondpeace`):**
-   - Open `https://github.com/jastfan/Fondpeace/settings/secrets/actions` -> **New repository secret**:
-     - `VSCE_PAT`
-     - `OVSX_PAT`
-4. **Release & Publish to Both Marketplaces in One Tag:**
-   ```bash
-   git tag v1.2.1
-   git push origin v1.2.1
-   ```
-5. **Local Side-Load Test in Standard VS Code Right Now (Zero Marketplace Wait):**
-   ```powershell
-   code --install-extension C:\dev\fondpeace-agent-1.2.0.vsix --force
-   ```
+### Publish Commands (CLI or CI)
+```bash
+# Local CLI publish (one-time login or pass -p):
+npm ci && npm run compile
+npx @vscode/vsce package --no-dependencies -o fondpeace-agent.vsix
+npx @vscode/vsce publish --packagePath fondpeace-agent.vsix -p "<VSCE_PAT>"
+
+# Automated via GitHub Actions (triggers on version tag push):
+git tag v1.2.1 && git push origin v1.2.1
+```
+
+---
+
+## 2. Open VSX Registry (Cursor, Windsurf, VSCodium, FondPeace Studio Users)
+
+**URL:** https://open-vsx.org/  
+**Account to use:** Your existing **`jastfan`** GitHub account (`Log in with GitHub`).
+
+### Setup Steps (All 3 Are Mandatory)
+1. Sign in at https://open-vsx.org/ using **GitHub (`jastfan`)**.
+2. Create / sign in to an **Eclipse Foundation** account at https://accounts.eclipse.org/ linked to the **exact same `jastfan` GitHub username**, then return to Open VSX -> **Settings -> Profile** and sign the **Open VSX Publisher Agreement** (without signing, upload returns HTTP `403`).
+3. Create namespace **`fondpeace`** in Open VSX User Settings (or via CLI below), then generate an **Access Token** under **Settings -> Access Tokens** (`OVSX_PAT`).
+4. Add `OVSX_PAT` in GitHub Repo (`jastfan/Fondpeace` -> Settings -> Secrets and variables -> Actions -> New repository secret). *(After your first PAT publish, you can enable Open VSX Trusted Publishing (`--trusted-publishing`) and drop PAT secrets altogether.)*
+
+### Publish Commands
+```bash
+npx --yes ovsx@latest create-namespace fondpeace -p "<OVSX_PAT>"   # first time only
+npx --yes ovsx@latest publish fondpeace-agent.vsix -p "<OVSX_PAT>"
+```
+
+---
+
+## 3. GitHub Releases — `jastfan/Fondpeace` (Standalone `.vsix`)
+
+- **Files uploaded:** `fondpeace-agent-<version>.vsix`
+- **Automated by:** `.github/workflows/publish-extension.yml` whenever you push a `v*` tag (or run **Actions -> Publish FondPeace Extension -> Run workflow**).
+- **Visibility tip:** Keep `jastfan/Fondpeace` **Public** before Marketplace launch so `repository` / `issues` links work for users and GitHub Actions has unlimited minutes.
+
+---
+
+## 4. FondPeace Studio Desktop Installers — `jastfan/Fondpeace-studio`
+
+- **Files uploaded per Windows release:**
+  1. `FondPeace StudioUserSetup-x64-<version>.exe`
+  2. `FondPeace StudioUserSetup-x64-<version>.exe.sha256`
+  3. `FondPeace Studio-win32-x64-<version>.zip`
+  4. `FondPeace Studio-win32-x64-<version>.zip.sha256`
+- **How to build & publish:**
+  1. GitHub Actions workflow **CI - Build - Windows** builds and validates `bin-x64` artifacts (including bundled `fondpeace-agent`).
+  2. Download `bin-x64` from the passing GitHub Actions run (`gh run download <RUN_ID> -n bin-x64 -R jastfan/Fondpeace-studio`) or publish straight to GitHub Releases:
+     ```powershell
+     gh release create v1.143.18432 FondPeace* --repo jastfan/Fondpeace-studio --title "FondPeace Studio 1.143.18432" --generate-notes
+     ```
