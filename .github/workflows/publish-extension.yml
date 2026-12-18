@@ -67,13 +67,16 @@ jobs:
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           npx --yes @vscode/vsce@latest package --no-dependencies -o "fondpeace-agent-${VER}.vsix"
+          cp "fondpeace-agent-${VER}.vsix" "fondpeace-agent.vsix"
 
       - name: Publish GitHub Release with .vsix
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: FondPeace Extension v${{ steps.meta.outputs.version }}
-          files: fondpeace-agent-${{ steps.meta.outputs.version }}.vsix
+          files: |
+            fondpeace-agent-${{ steps.meta.outputs.version }}.vsix
+            fondpeace-agent.vsix
           generate_release_notes: true
 
       - name: Publish to Visual Studio Marketplace

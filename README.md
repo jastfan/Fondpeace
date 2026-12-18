@@ -1,30 +1,95 @@
-# FondPeace v1.2.0
+<div align="center">
+  <img src="https://raw.githubusercontent.com/jastfan/Fondpeace/master/media/icon.png" alt="FondPeace Logo" width="110" />
+  <h1>FondPeace</h1>
+  <p><strong>Autonomous Multi-Agent AI Coding Extension &amp; Desktop Python Agent Suite</strong></p>
+  <p>
+    20 Specialist Agents &bull; Manager + Assistant Orchestration &bull; GitHub &amp; <code>AGENTS.md</code> Non-Duplicate Scout &bull; Local Model Hub (LM Studio / Ollama / Hugging Face GGUF)
+  </p>
+  <p>
+    <a href="https://github.com/jastfan/Fondpeace/releases/latest"><strong>Download Latest Extension (.vsix)</strong></a> &bull;
+    <a href="https://github.com/jastfan/Fondpeace-studio/releases/latest"><strong>Download FondPeace Studio IDE (.exe)</strong></a> &bull;
+    <a href="#quick-install">1-Command Install</a> &bull;
+    <a href="#agents">20 Agents</a>
+  </p>
+</div>
 
-AI coding workspace, 20-role autonomous multi-agent system (including Engineering Manager, Manager's Assistant, GitHub & AGENTS.md Non-Duplicate Scout, Cross-Folder Navigator, Web Scraper, UI Designer, DevOps, SQL, Performance & Self-Improver), LM Studio/Ollama Model Hub, Global History, Rich Markdown, and interactive diff review for **FondPeace Studio**, **VSCodium**, and **VS Code**.
+---
 
-## Included Agent Architecture
+## Choose How You Want to Run FondPeace
 
-- **20 Specialist Agents + Executable Python Scripts (Synced in `~/Desktop/FondPeace/`):** Every specialist (`manager`, `assistant`, `github_scout`, `coder`, `cross_folder`, `scraper`, `architect`, `debugger`, `refactorer`, `ui_designer`, `tester`, `reviewer`, `security`, `devops_ci`, `sql_db`, `perf_profiler`, `researcher`, `planner`, `docs`, `improver`) exists as BOTH an executable Python script (`<agent>.py` + `desktop_agent_runner.py`) AND a config file (`<agent>.json`), runnable directly from terminal (`python coder.py --info`, `python github_scout.py --scout "AGENTS.md"`) or FondPeace Studio.
-- **GitHub & `AGENTS.md` Autonomous Scout (`Scout` Tab):** Scans public GitHub repositories via API for `AGENTS.md`, `SKILL.md`, `mcp.json`, CI workflows, and `.env.example` schemas (masking any accidental tokens), deduplicates automatically, and reports exact workspace integration candidates (`github_scout` action + optional 30-min background watcher).
-- **Local Access Modes & Safety:** `local-read-auto` (default) lets local read/find/list/search tools inspect non-secret files seamlessly across local folders while keeping Windows OS/credential directories (`.ssh`, `.aws`, `.gnupg`, `.env*`, browser profiles) strictly blocked and forcing explicit manual approval for deletes and risky terminal commands.
-- **3 Execution Modes + Quick Hub (`Ctrl+L` / Status Bar `FondPeace`):** `Agent`, `Plan` (read-only), and `Ask` + top-right AI Sparkle button & Status Bar Quick Hub.
-- **Local Model Hub (`Ctrl+Shift+M`):** Hugging Face GGUF discover & RAM/VRAM fit check, Model Card README + quantizations table, `mmproj` filtering/bundling, and LM Studio / Ollama local load & pull.
+| Option | Best For | Direct Download / Install |
+| --- | --- | --- |
+| **FondPeace Studio (Full AI IDE)** | Users who want a complete desktop IDE on Windows with **FondPeace pre-installed**, Open VSX extensions & zero Microsoft telemetry | [Download Latest Windows `.exe` / `.zip`](https://github.com/jastfan/Fondpeace-studio/releases/latest) |
+| **Extension (`.vsix`)** | Existing **Microsoft VS Code**, **Cursor**, **VSCodium**, or **Windsurf** users | [Download `fondpeace-agent.vsix`](https://github.com/jastfan/Fondpeace/releases/latest/download/fondpeace-agent.vsix) |
+| **Terminal 1-Line Auto-Installer** | Fast automated install from GitHub Releases (no marketplace account required) | See [1-Command Install](#quick-install) below |
+| **Desktop Python Agents (`~/Desktop/FondPeace/*.py`)** | Running any of the 20 specialist agents straight from CLI or Python scripts | Synced automatically on launch |
 
-## Shortcuts & Quick Access
+---
 
-- `Ctrl+L` — Open / focus FondPeace sidebar
-- `Ctrl+I` — Open full-tab Agent Workspace
-- `Ctrl+Shift+M` — Open Model Hub
-- `Ctrl+K` — Inline Edit with diff preview
-- `Ctrl+Alt+S` — Keyboard Cheat Sheet
-- Click **`FondPeace`** in bottom Status Bar (or Rocket button) — FondPeace Quick Hub menu
+## <a id="quick-install"></a>Quick Install (Works Everywhere via GitHub Releases)
 
-## Build, Package & Publish (`.vsix` + VS Code Marketplace / Open VSX)
+### Option A: One-Line Terminal Install (Windows / macOS / Linux)
+
+**Windows (PowerShell):** Automatically downloads the latest release `.vsix` and installs into VS Code, Cursor, or VSCodium:
+```powershell
+irm https://raw.githubusercontent.com/jastfan/Fondpeace/master/scripts/install.ps1 | iex
+```
+
+**macOS / Linux (Bash):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/jastfan/Fondpeace/master/scripts/install.sh | bash
+```
+
+### Option B: Manual GUI Install (2 Clicks, Works Offline)
+1. Download **[`fondpeace-agent.vsix`](https://github.com/jastfan/Fondpeace/releases/latest/download/fondpeace-agent.vsix)**.
+2. Open **VS Code / Cursor / VSCodium** -> press **`Ctrl+Shift+X`** (Extensions).
+3. Click **`...`** (top-right of Extensions sidebar) -> **Install from VSIX...** -> pick the downloaded `.vsix`.
+4. Press **`Ctrl+L`** to open **FondPeace**.
+
+### Option C: Full Desktop IDE (FondPeace Studio)
+Want everything pre-configured out of the box? Download **`FondPeace StudioUserSetup-x64-*.exe`** from **[FondPeace Studio Releases](https://github.com/jastfan/Fondpeace-studio/releases/latest)** and run the installer.
+
+> **Requirements:** Python 3.9+ in `PATH` for the local sidecar agent runtime (`agent.py` uses pure Python stdlib — zero pip installs required). Bring your own key (Gemini, Groq, OpenRouter, OpenAI, Anthropic) or run free locally with **Ollama**, **LM Studio**, or **9Router**.
+
+---
+
+## <a id="agents"></a>20 Autonomous Specialist Agents (`~/Desktop/FondPeace`)
+
+FondPeace automatically syncs executable `.py` and `.json` files for every specialist into `~/Desktop/FondPeace/` so every editor window and terminal script shares your team:
+
+- **Leadership & Coordination:** `manager` (Coordinator), `assistant` (Manager's Executive Assistant), `planner` (RO)
+- **Engineering & Quality:** `coder`, `debugger`, `refactorer`, `ui_designer`, `tester`, `reviewer` (RO), `security` (RO)
+- **Operations & Data:** `devops_ci`, `sql_db`, `perf_profiler`, `docs`
+- **Intelligence & Self-Evolution:** `github_scout` (RO non-duplicate GitHub/`AGENTS.md`/`.env.example` scanner), `cross_folder` (multi-folder navigator), `scraper` (web scraper), `architect` (RO), `researcher` (RO), `improver` (log & eval rule self-improver)
+
+Run any agent directly from terminal too:
+```powershell
+python ~/Desktop/FondPeace/coder.py --info
+python ~/Desktop/FondPeace/github_scout.py --scout "AGENTS.md mcp server"
+python ~/Desktop/FondPeace/coder.py "Inspect auth flow" --workspace C:\path\to\project
+```
+
+---
+
+## Shortcuts & UI Entrypoints
+
+- **`Ctrl+L`** — Open / focus **FondPeace** AI Chat sidebar
+- **`Ctrl+I`** — Open full-tab **Agent Workspace** (Composer, Review Diffs, Graph, Improve)
+- **`Ctrl+Shift+M`** — Open **Local Model Hub** (Hugging Face GGUF fit check + LM Studio / Ollama pull & load)
+- **`Ctrl+K`** — Inline Diff Edit on selected code
+- **Left Activity Bar (`FP`)** — Specialist Agent Launcher & Workspace Explorer
+- **Bottom Status Bar (`FondPeace`) / Top-Right Sparkle (`✦`)** — Quick Hub Menu
+
+---
+
+## Build from Source
 
 ```bash
 npm install
 npm run compile
-npm run package
+npx @vscode/vsce package --no-dependencies -o fondpeace-agent.vsix
 ```
 
-- Automated CI & Marketplace workflows live under `.github/workflows/ci-extension.yml` and `.github/workflows/publish-extension.yml` (VS Code Marketplace + Open VSX + GitHub Releases).
+- Automated build & GitHub Release pipeline: `.github/workflows/ci-extension.yml` and `.github/workflows/publish-extension.yml`.
+- Marketplace setup notes (VS Code Marketplace + Open VSX): [PUBLISHING.md](./PUBLISHING.md).
+- License: [MIT](./LICENSE).
